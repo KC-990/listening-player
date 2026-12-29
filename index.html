@@ -17,11 +17,10 @@
   --band:#0d3b56;       /* 音声再生バー */
   --edge:#5b7f93;       /* ボタンの枠線 */
   --now:#ebebeb;        /* 再生中の英文の背景（薄い灰色） */
-  --wait:#d90000;       /* 自動再生を待つ1秒の輪 */
   --check-col:38px;     /* チェックボックスの列の幅 */
-  /* PCで確認するときの画面サイズ（AQUOS wish4のChromeの表示領域の目安） */
-  --pc-w:360px;
-  --pc-h:680px;
+  /* PCで確認するときの画面サイズ（AQUOS wish4のChromeで実測した表示領域） */
+  --pc-w:411px;
+  --pc-h:792px;
 }
 *{box-sizing:border-box}
 html{overscroll-behavior:none;-webkit-text-size-adjust:100%;text-size-adjust:100%}
@@ -71,12 +70,9 @@ h1{flex:1;margin:0;font-size:17px;font-weight:700;line-height:1.2}
 .play:focus-visible,.seek:focus-visible{outline-color:#8fd3f7}
 .play svg{grid-area:1/1}
 .play .i-play,.play .i-pause{width:20px;height:20px}
-.play .i-pause,.play .ring{display:none}
-.player[data-mode=playing] .i-play,.player[data-mode=waiting] .i-play{display:none}
-.player[data-mode=playing] .i-pause,.player[data-mode=waiting] .i-pause{display:block}
-.player[data-mode=waiting] .ring{display:block;width:40px;height:40px;transform:rotate(-90deg)}
-.ring circle{fill:none;stroke:var(--wait);stroke-width:4;stroke-dasharray:100;stroke-dashoffset:100;animation:wait 1s linear forwards}
-@keyframes wait{to{stroke-dashoffset:0}}
+.play .i-pause{display:none}
+.player[data-mode=playing] .i-play{display:none}
+.player[data-mode=playing] .i-pause{display:block}
 .time{flex:none;font-size:13px;font-variant-numeric:tabular-nums}
 .seek{--p:0%;flex:1;min-width:0;height:44px;margin:0;appearance:none;background:transparent;cursor:pointer}
 .seek:disabled{opacity:.45;cursor:default}
@@ -132,7 +128,6 @@ h1{flex:1;margin:0;font-size:17px;font-weight:700;line-height:1.2}
 .toast .btn:active{background:#c3e2f1}
 
 @media (max-width:349px){.top .btn,.kind{font-size:12px}.top .btn{padding:0 7px}}
-@media (prefers-reduced-motion:reduce){.ring circle{animation-timing-function:steps(4)}}
 </style>
 </head>
 <body>
@@ -172,7 +167,6 @@ h1{flex:1;margin:0;font-size:17px;font-weight:700;line-height:1.2}
       <button class="play" id="playBtn" type="button" aria-label="再生" disabled>
         <svg class="i-play" viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 2.5l12 7.5-12 7.5z" fill="currentColor"/></svg>
         <svg class="i-pause" viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 3h4v14h-4zM11.5 3h4v14h-4z" fill="currentColor"/></svg>
-        <svg class="ring" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" pathLength="100"/></svg>
       </button>
       <span class="time" id="now">0:00</span>
       <input class="seek" id="seek" type="range" min="0" max="1" step="any" value="0" aria-label="再生位置" disabled>
@@ -217,7 +211,7 @@ h1{flex:1;margin:0;font-size:17px;font-weight:700;line-height:1.2}
           <dt>チェックボックスをタップ</dt>
           <dd>チェックを付けたり外したりします。再生位置は変わりません。</dd>
           <dt>一時停止</dt>
-          <dd>画面のボタンで止めると、止まったままになります。イヤホンのタップで止めると、1秒後に自動で再生します。その1秒の間にもう一度タップすると、止まったままになります。ロック画面や通知のボタンは、イヤホンのタップと同じ動きです。イヤホンの接続が切れたときは、止まったままになります。</dd>
+          <dd>画面のボタンでもイヤホンのタップでも、止まったままになります。もう一度押すかタップすると、続きから再生します。イヤホンのタップで止めたときは、そのとき再生していた英文にチェックを付けます。ロック画面や通知のボタンで止めたときも同じです。</dd>
           <dt>続きから再生</dt>
           <dd>最後の位置をページごとに覚えます。ブラウザを閉じても、次はその位置から再生します。</dd>
           <dt>データの保存先</dt>
@@ -243,7 +237,6 @@ const audio = $('audio'), scroller = $('scroll'), player = $('player'), seek = $
 
 /* ================= 設定 ================= */
 const DB_NAME = 'listening_player';   // 同じGitHub Pagesにある他の自作ページと重ならない名前
-const RESUME_MS = 1000;               // 一時停止から自動で再生するまでの時間
 const DATA_FILE = 'data.json';
 
 /* ================= 保存（IndexedDB） ================= */
@@ -626,29 +619,14 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && ac
 
 /* ================= 音声の再生 ================= */
 /* 一時停止の区別
-   画面のボタン              ：ここのpause()だけが起きる            → 止まったまま
-   イヤホンのタップ、通知など ：ChromeがmediaSessionの'pause'を呼ぶ → 1秒後に再生
-   イヤホンの接続解除、着信   ：Chromeが音声を直接止める（呼ばれない）→ 止まったまま */
-let mode = 'stopped';   // playing：再生中  waiting：自動再生までの1秒  stopped：停止
-let timer = 0, silent = false, tapped = false, savedAt = 0;
-
-/* 待っている1秒の間だけ流す無音。画面が消えていてもスマホを休止させず、
-   その1秒の間に接続が切れたことも検知できる */
-const quiet = new Audio();
-quiet.loop = true;
-quiet.src = URL.createObjectURL((() => {
-  const rate = 8000, n = rate * 20, v = new DataView(new ArrayBuffer(44 + n));
-  const put = (at, t) => [...t].forEach((c, i) => v.setUint8(at + i, c.charCodeAt(0)));
-  put(0, 'RIFF'); v.setUint32(4, 36 + n, true); put(8, 'WAVEfmt '); v.setUint32(16, 16, true);
-  v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate, true);
-  v.setUint16(32, 1, true); v.setUint16(34, 8, true); put(36, 'data'); v.setUint32(40, n, true);
-  new Uint8Array(v.buffer, 44).fill(128);
-  return new Blob([v], { type: 'audio/wav' });
-})());
+   画面のボタン              ：ここのpause()だけが起きる            → 止めるだけ
+   イヤホンのタップ、通知など ：ChromeがmediaSessionの'pause'を呼ぶ → 再生中の英文にチェックを付けて止める
+   イヤホンの接続解除、着信   ：Chromeが音声を直接止める（呼ばれない）→ 止まるだけ */
+let mode = 'stopped';   // playing：再生中  stopped：停止
+let silent = false, savedAt = 0;
 
 let original = null;   // playable()で目次を付けたときの、元の音声
 function setAudio(blob, pos = 0, from = blob) {
-  clearTimeout(timer);
   original = from !== blob ? from : null;
   if (audioUrl) URL.revokeObjectURL(audioUrl);
   audioUrl = blob ? URL.createObjectURL(blob) : '';
@@ -663,35 +641,26 @@ function setAudio(blob, pos = 0, from = blob) {
 function setMode(m) {
   mode = m;
   player.dataset.mode = m;
-  $('playBtn').setAttribute('aria-label', { playing: '一時停止', waiting: '停止したままにする', stopped: '再生' }[m]);
+  $('playBtn').setAttribute('aria-label', m === 'playing' ? '一時停止' : '再生');
   if ('mediaSession' in navigator) navigator.mediaSession.playbackState = m === 'playing' ? 'playing' : 'paused';
 }
 function play() {
-  if (!audioUrl) return;
-  clearTimeout(timer);
-  audio.play().catch(e => { if (e.name !== 'AbortError') stayStopped(); });
+  if (audioUrl) audio.play().catch(e => { if (e.name !== 'AbortError') setMode('stopped'); });
 }
-function stayStopped() {
-  clearTimeout(timer);
-  tapped = false;
-  setMode('stopped');
-  quiet.pause();
-}
-/* イヤホンのタップによる一時停止。無音を先に流してから止める */
+/* イヤホンのタップによる一時停止。そのとき再生していた英文にチェックを付ける */
 function pauseByTap() {
-  if (mode === 'waiting') return stayStopped();
-  if (audio.paused || tapped) return;
-  tapped = true;
-  const stop = () => { if (tapped && !audio.paused) audio.pause(); };
-  quiet.currentTime = 0;
-  quiet.play().then(stop, stop);
-  setTimeout(stop, 150);
+  if (audio.paused) return;
+  const i = lineAt(audio.currentTime);
+  audio.pause();
+  if (i < 0) return;
+  setActive(i);
+  if (!page.checks.includes(i)) mark(i, true);
 }
 // ページの切り替えなどで止めるとき
 function silentPause() {
   savePosition();
   if (!audio.paused) { silent = true; audio.pause(); }
-  stayStopped();
+  setMode('stopped');
 }
 /* 最後の位置をページごとに保存する */
 function savePosition() {
@@ -703,33 +672,20 @@ function savePosition() {
   if (pages.includes(page)) savePage(page);
 }
 audio.addEventListener('play', () => {
-  clearTimeout(timer);
-  silent = tapped = false;
+  silent = false;
   setMode('playing');
   requestAnimationFrame(tick);
 });
-audio.addEventListener('playing', () => quiet.pause());
 audio.addEventListener('pause', () => {
   if (silent) { silent = false; return; }
   savePosition();
-  if (!tapped || audio.ended) return stayStopped();
-  tapped = false;
-  setMode('waiting');
-  timer = setTimeout(play, RESUME_MS);
+  setMode('stopped');
 });
-// 待っている間に無音が止められたら、接続解除や着信なので自動再生をやめる
-quiet.addEventListener('pause', () => { if (mode === 'waiting' || tapped) stayStopped(); });
-// 着信の後などにChromeが無音だけを再開したときは止める
-quiet.addEventListener('playing', () => { if (mode !== 'waiting' && !tapped) quiet.pause(); });
 
-$('playBtn').onclick = () => {
-  if (mode === 'waiting') stayStopped();
-  else if (audio.paused) play();
-  else { tapped = false; audio.pause(); }
-};
+$('playBtn').onclick = () => audio.paused ? play() : audio.pause();
 if ('mediaSession' in navigator) {
   const on = (name, fn) => { try { navigator.mediaSession.setActionHandler(name, fn); } catch {} };
-  on('play', () => mode === 'waiting' ? stayStopped() : play());
+  on('play', play);
   on('pause', pauseByTap);
   on('seekto', d => { audio.currentTime = d.seekTime; follow(); });
 }

@@ -1,0 +1,1053 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="only light">
+<meta name="theme-color" content="#d9effa">
+<meta name="robots" content="noindex">
+<!-- 外部への通信を全て禁止する設定。音声やscriptが端末の外へ送られることはない -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src blob:; img-src data:; base-uri 'none'; form-action 'none'">
+<title>リスニングプレーヤー</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230d3b56'/%3E%3Cpath d='M11 7l14 9-14 9z' fill='%23fff'/%3E%3C/svg%3E">
+<style>
+:root{
+  --water:#d9effa;      /* ページの背景（薄い水色） */
+  --ink:#0f2432;        /* 文字 */
+  --band:#0d3b56;       /* 音声再生バー */
+  --edge:#5b7f93;       /* ボタンの枠線 */
+  --now:#ebebeb;        /* 再生中の英文の背景（薄い灰色） */
+  --wait:#d90000;       /* 自動再生を待つ1秒の輪 */
+  --check-col:38px;     /* チェックボックスの列の幅 */
+  /* PCで確認するときの画面サイズ（AQUOS wish4のChromeの表示領域の目安） */
+  --pc-w:360px;
+  --pc-h:680px;
+}
+*{box-sizing:border-box}
+html{overscroll-behavior:none;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{margin:0;background:var(--water);color:var(--ink);
+  font-family:Roboto,"Noto Sans JP","Noto Sans CJK JP","Hiragino Sans","Yu Gothic UI",Meiryo,sans-serif;
+  font-size:14px;line-height:1.4;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+[hidden]{display:none!important}
+:focus-visible{outline:3px solid #1684c4;outline-offset:1px}
+
+.phone{position:relative;display:flex;flex-direction:column;overflow:hidden;
+  width:100%;height:100dvh;min-height:480px;background:var(--water)}
+@media (min-width:500px) and (min-height:500px){
+  body{background:#fff;display:grid;place-items:center;min-height:100dvh}
+  .phone{width:var(--pc-w);height:var(--pc-h)}
+}
+
+/* ---- 固定部分 ---- */
+.top{flex:none;display:flex;flex-direction:column;gap:2px;padding:2px 8px}
+.row{display:flex;align-items:center;gap:8px;min-width:0}
+h1{flex:1;margin:0;font-size:17px;font-weight:700;line-height:1.2}
+.btn{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:5px;
+  height:33px;padding:0 10px;background:#fff;border:1px solid var(--edge);border-radius:6px;font-weight:500;white-space:nowrap}
+.btn:active{background:#c3e2f1}
+.btn:disabled{color:#6d8390;background:#eaf5fb;cursor:default}
+.btn svg{width:14px;height:14px}
+.tools .btn,.toast .btn{height:38px}
+.page-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700;font-size:15px}
+.files{gap:10px}
+.file{flex:1 1 0;min-width:0;display:flex;align-items:center;gap:6px}
+.file .btn{padding:0 9px}
+.fname{flex:1;min-width:0;display:flex;font-size:13px}
+.fname .stem{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fname .ext{flex:none}
+.kind{flex:1;border:0;margin:0;padding:0;gap:0;min-inline-size:0;white-space:nowrap}
+.kind legend{display:contents}
+.kind .cap{margin-right:4px}
+.kind label{display:flex;align-items:center;gap:5px;height:33px;padding:0 6px 0 5px;cursor:pointer}
+.kind input{appearance:none;flex:none;width:20px;height:20px;margin:0;border:1.5px solid #000;border-radius:50%;background:#fff;cursor:pointer}
+.kind input:checked{background:radial-gradient(circle,#000 0 5px,#fff 5.7px)}
+
+/* ---- 音声再生バー（左端から右端まで） ---- */
+.player{flex:none;display:flex;align-items:center;gap:8px;height:52px;padding:0 10px 0 8px;background:var(--band);color:#fff}
+.play{position:relative;flex:none;width:40px;height:40px;padding:0;border:0;border-radius:50%;background:#fff;color:var(--band);display:grid;place-items:center}
+.play:disabled{opacity:.45;cursor:default}
+.play:focus-visible,.seek:focus-visible{outline-color:#8fd3f7}
+.play svg{grid-area:1/1}
+.play .i-play,.play .i-pause{width:20px;height:20px}
+.play .i-pause,.play .ring{display:none}
+.player[data-mode=playing] .i-play,.player[data-mode=waiting] .i-play{display:none}
+.player[data-mode=playing] .i-pause,.player[data-mode=waiting] .i-pause{display:block}
+.player[data-mode=waiting] .ring{display:block;width:40px;height:40px;transform:rotate(-90deg)}
+.ring circle{fill:none;stroke:var(--wait);stroke-width:4;stroke-dasharray:100;stroke-dashoffset:100;animation:wait 1s linear forwards}
+@keyframes wait{to{stroke-dashoffset:0}}
+.time{flex:none;font-size:13px;font-variant-numeric:tabular-nums}
+.seek{--p:0%;flex:1;min-width:0;height:44px;margin:0;appearance:none;background:transparent;cursor:pointer}
+.seek:disabled{opacity:.45;cursor:default}
+.seek::-webkit-slider-runnable-track{height:5px;border-radius:3px;background:linear-gradient(to right,#fff var(--p),#5f8ba4 var(--p))}
+.seek::-webkit-slider-thumb{appearance:none;width:20px;height:20px;margin-top:-7.5px;border:0;border-radius:50%;background:#fff}
+.seek::-moz-range-track{height:5px;border-radius:3px;background:#5f8ba4}
+.seek::-moz-range-progress{height:5px;border-radius:3px;background:#fff}
+.seek::-moz-range-thumb{width:20px;height:20px;border:0;border-radius:50%;background:#fff}
+
+/* ---- script（枠は固定、チェックボックスと英文が一緒に動く） ---- */
+.stage{position:relative;flex:1;min-height:150px;margin:8px 8px 8px 0;container-type:size}
+.frame{position:absolute;inset:0 0 0 var(--check-col);background:#fff;border:1px solid #000}
+.scroll{position:absolute;inset:1px 1px 1px 0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
+.scroll::-webkit-scrollbar{display:none}
+.scroll.sync::before,.scroll.sync::after{content:"";display:block;height:calc(50cqh - 20px)}
+.line{display:grid;grid-template-columns:calc(var(--check-col) + 1px) 1fr}
+.check{display:flex;justify-content:center;padding-top:9px;cursor:pointer}
+.check input{appearance:none;width:24px;height:24px;margin:0;border:1.5px solid #000;border-radius:3px;background:#fff no-repeat center/18px;cursor:pointer}
+.check input:checked{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M3 9.5l4 4 8-9' fill='none' stroke='%23000' stroke-width='2.6'/%3E%3C/svg%3E")}
+.text{display:block;width:100%;min-width:0;margin:0;padding:8px 10px 8px 12px;border:0;background:none;text-align:left;
+  font-size:17px;line-height:1.5;color:#000;white-space:pre-line;overflow-wrap:anywhere;user-select:none;-webkit-user-select:none}
+.text:focus-visible{outline-offset:-3px}
+.line.now .text{background:var(--now);box-shadow:inset 5px 0 0 var(--band)}
+.gap{height:22px}
+
+/* ---- ポップアップ ---- */
+.shade{position:absolute;inset:0;z-index:10;padding:8px;background:rgba(6,32,48,.5)}
+.pop{display:flex;flex-direction:column;max-height:100%;background:#fff;border-radius:8px;overflow:hidden}
+.pop-head{flex:none;display:flex;align-items:center;padding-left:14px;border-bottom:1px solid #c5d8e2}
+.pop-head h2{flex:1;margin:0;font-size:16px}
+.icon{flex:none;width:46px;height:46px;padding:0;border:0;background:none;display:grid;place-items:center}
+.icon svg{width:20px;height:20px}
+.icon:active{background:#d9effa}
+.pop-body{overflow-y:auto;overscroll-behavior:contain}
+.tools{flex:none;display:flex;gap:8px;padding:10px;border-bottom:1px solid #c5d8e2}
+.tools .btn{flex:1;padding:0 4px}
+.pages{list-style:none;margin:0;padding:0}
+.pages li{display:flex;align-items:center;min-height:50px;border-bottom:1px solid #dde8ee}
+.pages li:last-child{border-bottom:0}
+.pages li[aria-current]{background:var(--water)}
+.pages li[aria-current] .pick{font-weight:700}
+.pick{flex:1;min-width:0;min-height:50px;padding:8px 4px 8px 14px;border:0;background:none;text-align:left;font-size:15px;overflow-wrap:anywhere}
+.edit{flex:1;min-width:0;height:38px;margin:0 4px 0 8px;padding:0 6px;border:1.5px solid #1684c4;border-radius:4px;background:#fff;font-size:16px}
+.help{padding:4px 14px 14px}
+.help dl{margin:0}
+.help dt{margin-top:12px;font-weight:700}
+.help dd{margin:2px 0 0}
+.help .size{margin:16px 0 0;color:#4a6475;font-variant-numeric:tabular-nums}
+
+.toast{position:absolute;z-index:20;left:8px;right:8px;bottom:8px;display:flex;align-items:center;gap:10px;min-height:46px;padding:6px 6px 6px 14px;border-radius:6px;background:var(--ink);color:#fff}
+.toast span{flex:1;overflow-wrap:anywhere}
+.toast .btn{color:var(--ink)}
+.toast .btn:active{background:#c3e2f1}
+
+@media (max-width:349px){.top .btn,.kind{font-size:12px}.top .btn{padding:0 7px}}
+@media (prefers-reduced-motion:reduce){.ring circle{animation-timing-function:steps(4)}}
+</style>
+</head>
+<body>
+<div class="phone" id="phone">
+
+  <main id="main" style="display:contents">
+    <div class="top">
+      <div class="row">
+        <h1>リスニングプレーヤー</h1>
+        <button class="btn" id="helpBtn" type="button">help</button>
+      </div>
+      <div class="row">
+        <button class="btn" id="pagesBtn" type="button">ページ選択</button>
+        <div class="page-name" id="pageName"></div>
+      </div>
+      <div class="row files">
+        <div class="file">
+          <button class="btn" id="audioBtn" type="button" aria-label="音声アップロード"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M7 11V2M3 6l4-4 4 4M1.5 13h11" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>音声</button>
+          <div class="fname" id="audioName"></div>
+        </div>
+        <div class="file">
+          <button class="btn" id="scriptBtn" type="button" aria-label="scriptアップロード"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M7 11V2M3 6l4-4 4 4M1.5 13h11" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>script</button>
+          <div class="fname" id="scriptName"></div>
+        </div>
+      </div>
+      <div class="row" style="gap:4px">
+        <fieldset class="row kind" id="kind">
+          <legend><span class="cap">音声の種類</span></legend>
+          <label><input type="radio" name="kind" value="1">1回</label>
+          <label><input type="radio" name="kind" value="2" checked>2回</label>
+        </fieldset>
+        <button class="btn" id="clearBtn" type="button">チェックを一括削除</button>
+      </div>
+    </div>
+
+    <div class="player" id="player" data-mode="stopped">
+      <button class="play" id="playBtn" type="button" aria-label="再生" disabled>
+        <svg class="i-play" viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 2.5l12 7.5-12 7.5z" fill="currentColor"/></svg>
+        <svg class="i-pause" viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 3h4v14h-4zM11.5 3h4v14h-4z" fill="currentColor"/></svg>
+        <svg class="ring" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" pathLength="100"/></svg>
+      </button>
+      <span class="time" id="now">0:00</span>
+      <input class="seek" id="seek" type="range" min="0" max="1" step="any" value="0" aria-label="再生位置" disabled>
+      <span class="time" id="total">0:00</span>
+    </div>
+
+    <div class="stage">
+      <div class="frame"></div>
+      <div class="scroll" id="scroll"></div>
+    </div>
+  </main>
+
+  <div class="shade" id="pagesPop" hidden>
+    <div class="pop" role="dialog" aria-modal="true" aria-labelledby="pagesTitle">
+      <div class="pop-head"><h2 id="pagesTitle">ページ選択</h2>
+        <button class="icon" type="button" data-close aria-label="閉じる"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 3l14 14M17 3L3 17" stroke="currentColor" stroke-width="2.2"/></svg></button></div>
+      <div class="tools">
+        <button class="btn" id="newBtn" type="button">新規作成</button>
+        <button class="btn" id="importBtn" type="button">インポート</button>
+        <button class="btn" id="exportBtn" type="button">エクスポート</button>
+      </div>
+      <div class="pop-body"><ul class="pages" id="pageList"></ul></div>
+    </div>
+  </div>
+
+  <div class="shade" id="helpPop" hidden>
+    <div class="pop" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+      <div class="pop-head"><h2 id="helpTitle">使い方</h2>
+        <button class="icon" type="button" data-close aria-label="閉じる"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 3l14 14M17 3L3 17" stroke="currentColor" stroke-width="2.2"/></svg></button></div>
+      <div class="pop-body help">
+        <dl>
+          <dt>ページ選択</dt>
+          <dd>ページの切り替え、新規作成、名前の変更、削除をします。</dd>
+          <dt>エクスポート、インポート</dt>
+          <dd>エクスポートすると、全ページの音声、script、チェック、停止位置を入れたフォルダーを、1つのZIPファイルとしてダウンロードします。インポートでは、そのZIPファイルを開かずにそのまま選びます。今ある全ページを消してから、ZIPの内容に置き換えます。</dd>
+          <dt>音声、script</dt>
+          <dd>ファイルを選びます。scriptはsrtかtxtです。srtは音声に合わせて英文が動き、txtは英文の表示だけです。scriptを選び直すと、そのページのチェックは消えます。</dd>
+          <dt>音声の種類</dt>
+          <dd>1回は、各英文を1回ずつ読む音声です。2回は、各英文を2回ずつ読む音声で、srtの時刻を2倍にして合わせます。</dd>
+          <dt>英文をタップ</dt>
+          <dd>その英文から再生し、チェックを付けます。再生中の英文は、背景を灰色にし、左端に線を付けて中央に表示します。</dd>
+          <dt>チェックボックスをタップ</dt>
+          <dd>チェックを付けたり外したりします。再生位置は変わりません。</dd>
+          <dt>一時停止</dt>
+          <dd>画面のボタンで止めると、止まったままになります。イヤホンのタップで止めると、1秒後に自動で再生します。その1秒の間にもう一度タップすると、止まったままになります。ロック画面や通知のボタンは、イヤホンのタップと同じ動きです。イヤホンの接続が切れたときは、止まったままになります。</dd>
+          <dt>続きから再生</dt>
+          <dd>最後の位置をページごとに覚えます。ブラウザを閉じても、次はその位置から再生します。</dd>
+          <dt>データの保存先</dt>
+          <dd>この端末のブラウザの中だけに保存します。このURLを他の人が開いても、中身は見えません。Chromeで閲覧データの「Cookieとサイトデータ」を削除すると、ここのデータも消えます。</dd>
+        </dl>
+        <p class="size" id="size"></p>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" hidden><span></span><button class="btn" type="button" hidden></button></div>
+</div>
+
+<audio id="audio" preload="auto"></audio>
+<input type="file" id="audioInput" accept="audio/*,.mp3,.m4a,.wav,.ogg,.aac" hidden>
+<input type="file" id="scriptInput" hidden>
+<input type="file" id="zipInput" hidden>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const audio = $('audio'), scroller = $('scroll'), player = $('player'), seek = $('seek');
+
+/* ================= 設定 ================= */
+const DB_NAME = 'listening_player';   // 同じGitHub Pagesにある他の自作ページと重ならない名前
+const RESUME_MS = 1000;               // 一時停止から自動で再生するまでの時間
+const DATA_FILE = 'data.json';
+
+/* ================= 保存（IndexedDB） ================= */
+const STORES = ['pages', 'audio', 'scripts', 'settings'];
+let store;
+
+async function openStore() {
+  try {
+    const connect = () => new Promise((ok, ng) => {
+      const r = indexedDB.open(DB_NAME, 1);
+      r.onupgradeneeded = () => STORES.forEach(s => r.result.createObjectStore(s, { keyPath: 'id' }));
+      r.onsuccess = () => { r.result.onversionchange = () => r.result.close(); ok(r.result); };
+      r.onerror = () => ng(r.error);
+    });
+    let db = await connect();
+    // 長い放置などで接続が切れていたら、つなぎ直してもう一度行う
+    const retry = work => work().catch(async e => {
+      if (!e || e.name !== 'InvalidStateError') throw e;
+      db = await connect();
+      return work();
+    });
+    const read = (s, fn) => retry(() => new Promise((ok, ng) => {
+      const q = fn(db.transaction(s).objectStore(s));
+      q.onsuccess = () => ok(q.result);
+      q.onerror = () => ng(q.error);
+    }));
+    // 複数の書き込みを1つの処理にまとめる。途中で失敗したら全て元のまま
+    const write = fn => retry(() => new Promise((ok, ng) => {
+      const t = db.transaction(STORES, 'readwrite');
+      t.oncomplete = () => ok();
+      t.onerror = t.onabort = () => ng(t.error || new Error('保存に失敗'));
+      try { fn(s => t.objectStore(s)); } catch (e) { t.abort(); ng(e); }
+    }));
+    return {
+      all: s => read(s, o => o.getAll()),
+      get: (s, id) => read(s, o => o.get(id)),
+      put: items => write(o => items.forEach(([s, v]) => o(s).put(v))),
+      del: id => write(o => ['pages', 'audio', 'scripts'].forEach(s => o(s).delete(id))),
+      replace: items => write(o => { STORES.forEach(s => o(s).clear()); items.forEach(([s, v]) => o(s).put(v)); })
+    };
+  } catch (e) {
+    // IndexedDBが使えない環境（プレビュー画面など）では、開いている間だけ保持する
+    const m = Object.fromEntries(STORES.map(s => [s, new Map()]));
+    const put = items => items.forEach(([s, v]) => m[s].set(v.id, structuredClone(v)));
+    return {
+      temporary: true,
+      all: async s => [...m[s].values()].map(v => structuredClone(v)),
+      get: async (s, id) => m[s].get(id),
+      put: async items => put(items),
+      del: async id => ['pages', 'audio', 'scripts'].forEach(s => m[s].delete(id)),
+      replace: async items => { STORES.forEach(s => m[s].clear()); put(items); }
+    };
+  }
+}
+
+/* ================= 状態 ================= */
+let pages = [];        // 全ページの情報（音声とscriptの中身は含まない）
+let page = null;       // 表示中のページ
+let lines = [];        // [{text, start, el, box}]  startは1回の音声での開始秒。txtはnull
+let synced = false;    // srtならtrue
+let active = -1;       // 再生中の行
+let audioUrl = '';
+let loadNo = 0;
+
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+const savePage = p => store.put([['pages', p]]).catch(saveFailed);
+function saveFailed(e) {
+  console.error(e);
+  toast(e && e.name === 'QuotaExceededError' ? '保存容量が足りません。不要なページを削除してください' : '保存できませんでした');
+}
+
+/* ================= ページ ================= */
+function defaultName() {
+  const d = new Date(), two = n => String(n).padStart(2, '0');
+  const base = `${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}-新規ページ`;
+  let name = base;
+  for (let n = 2; pages.some(p => p.name === name); n++) name = base + n;
+  return name;
+}
+async function createPage() {
+  const p = { id: newId(), name: defaultName(), createdAt: Date.now(), kind: 2, checks: [], pos: 0, audioName: '', scriptName: '' };
+  await store.put([['pages', p]]);
+  pages.unshift(p);
+  await openPage(p);
+  return p;
+}
+async function openPage(p) {
+  const no = ++loadNo;
+  silentPause();
+  page = p;
+  $('pageName').textContent = p.name;
+  document.querySelector(`#kind input[value="${p.kind}"]`).checked = true;
+  showFileName('audioName', p.audioName);
+  showFileName('scriptName', p.scriptName);
+  store.put([['settings', { id: 'current', value: p.id }]]).catch(() => {});
+  const [a, s] = await Promise.all([store.get('audio', p.id), store.get('scripts', p.id)]);
+  const src = a && await playable(a.blob);
+  if (no !== loadNo) return;
+  setAudio(src, p.pos, a && a.blob);
+  renderScript(s ? s.text : '');
+}
+function showFileName(id, name) {
+  const dot = name.lastIndexOf('.'), cut = dot > 0 ? dot : name.length;
+  const stem = document.createElement('span'), ext = document.createElement('span');
+  stem.className = 'stem'; stem.textContent = name.slice(0, cut);
+  ext.className = 'ext'; ext.textContent = name.slice(cut);
+  $(id).replaceChildren(stem, ext);
+  $(id).title = name;
+}
+
+/* ================= 音声とscriptのアップロード ================= */
+const AUDIO_TYPES = { mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav', ogg: 'audio/ogg', aac: 'audio/aac' };
+// 中身を全て読み取って複製する。元のファイルを後で移動や削除しても再生できるようにするため
+const copyOf = async (f, type) => new Blob([await f.arrayBuffer()], { type });
+const extOf = name => (name.match(/\.([^.]+)$/) || ['', ''])[1].toLowerCase();
+
+// Androidではsrtなどが選べなくなることがあるため、選べる種類を絞るのはPCだけにする
+const isAndroid = /Android/i.test(navigator.userAgent);
+/* ファイルの選択画面を開く。ダウンロードフォルダーから始める指定付き
+   （Android版Chromeはこの指定を使わず、端末が覚えている前回の場所を開く） */
+async function chooseFile(inputId, description, accept) {
+  if (window.showOpenFilePicker) {
+    try {
+      const [h] = await showOpenFilePicker({ startIn: 'downloads', ...(isAndroid ? {} : { types: [{ description, accept }] }) });
+      return await h.getFile();
+    } catch (e) {
+      if (e.name === 'AbortError') return null;
+      console.warn(e);   // 使えない環境では下の通常の選択に切り替える
+    }
+  }
+  const input = $(inputId);
+  if (inputId !== 'audioInput' && !isAndroid) input.accept = Object.values(accept).flat().join();
+  return new Promise(ok => {
+    input.value = '';
+    input.onchange = () => ok(input.files[0] || null);
+    input.oncancel = () => ok(null);
+    input.click();
+  });
+}
+
+$('audioBtn').onclick = async () => {
+  const p = page;
+  const f = await chooseFile('audioInput', '音声', { 'audio/*': Object.keys(AUDIO_TYPES).map(x => '.' + x) });
+  if (!f) return;
+  if (!f.type.startsWith('audio/') && !AUDIO_TYPES[extOf(f.name)]) return toast('音声ファイルを選んでください');
+  const next = { ...p, audioName: f.name, pos: 0 };
+  try {
+    const blob = await copyOf(f, f.type || AUDIO_TYPES[extOf(f.name)] || '');
+    await store.put([['audio', { id: p.id, blob }], ['pages', next]]);
+  }
+  catch (err) { return saveFailed(err); }
+  if (p === page) silentPause();
+  p.audioName = f.name; p.pos = 0;
+  savePage(p);
+  keepData();
+  if (p !== page) return;
+  showFileName('audioName', f.name);
+  const saved = await store.get('audio', p.id);   // 再生は必ず保存済みのデータで行う
+  const src = await playable(saved.blob);
+  if (p === page) { setAudio(src, 0, saved.blob); setActive(lineAt(0), false); }
+};
+$('scriptBtn').onclick = async () => {
+  const p = page;
+  const f = await chooseFile('scriptInput', 'script', { 'text/plain': ['.srt', '.txt'] });
+  if (!f) return;
+  if (!['srt', 'txt'].includes(extOf(f.name))) return toast('scriptはsrtかtxtを選んでください');
+  const text = decodeText(await f.arrayBuffer());
+  if (extOf(f.name) === 'srt' && !parseSrt(text).length) return toast('このsrtから字幕を読み取れませんでした');
+  const next = { ...p, scriptName: f.name, checks: [] };
+  try { await store.put([['scripts', { id: p.id, text }], ['pages', next]]); }
+  catch (err) { return saveFailed(err); }
+  p.scriptName = f.name; p.checks = [];
+  keepData();
+  if (p !== page) return;
+  showFileName('scriptName', f.name);
+  renderScript(text);
+};
+function decodeText(buf) {
+  const b = new Uint8Array(buf);
+  if (b[0] === 0xff && b[1] === 0xfe) return new TextDecoder('utf-16le').decode(buf);
+  if (b[0] === 0xfe && b[1] === 0xff) return new TextDecoder('utf-16be').decode(buf);
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); }
+  catch { return new TextDecoder('shift_jis').decode(buf); }
+}
+// 空き容量が減ったときに自動で消されにくくする
+function keepData() { navigator.storage && navigator.storage.persist && navigator.storage.persist().catch(() => {}); }
+
+/* 可変ビットレートのMP3や、複数のMP3をつなげたファイルは、途中から再生するとChromeの時刻がずれ、英文と合わなくなる。
+   全フレームの位置を書いた目次（MP4形式）を前に付けると正確になる。音声そのものは変えない。
+   それ以外の音声はそのまま返す */
+async function playable(blob) {
+  const h = new Uint8Array(await blob.slice(0, 3).arrayBuffer());
+  const isId3 = (x, at) => x[at] === 0x49 && x[at + 1] === 0x44 && x[at + 2] === 0x33;
+  if (!isId3(h, 0) && h[0] !== 0xff) return blob;
+  const b = new Uint8Array(await blob.arrayBuffer());
+  const RATE = { 0: [11025, 12000, 8000], 2: [22050, 24000, 16000], 3: [44100, 48000, 32000] };
+  const KBPS = [[0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160], [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320]];
+  const frame = at => {
+    if (b[at] !== 0xff || (b[at + 1] & 0xe6) !== 0xe2) return null;   // MP3のフレームの印
+    const ver = b[at + 1] >> 3 & 3, k = b[at + 2] >> 4, r = b[at + 2] >> 2 & 3;
+    if (ver === 1 || k === 0 || k === 15 || r === 3) return null;
+    const v1 = ver === 3 ? 1 : 0, rate = RATE[ver][r], kbps = KBPS[v1][k];
+    return { v1, rate, kbps, mono: b[at + 3] >> 6 === 3, size: Math.floor((v1 ? 144000 : 72000) * kbps / rate) + (b[at + 2] >> 1 & 1) };
+  };
+  const sizes = [], runs = [];   // runs: 連続したフレームのまとまり [開始位置, 個数]
+  let at = 0, first = null, varies = false, joined = false, declared = -1;   // declared: 見出しに書かれたフレーム数
+  while (at + 4 <= b.length) {
+    if (isId3(b, at)) { at += 10 + (b[at + 6] << 21 | b[at + 7] << 14 | b[at + 8] << 7 | b[at + 9]); joined = false; continue; }
+    const f = frame(at);
+    if (!f || at + f.size > b.length || !joined && at + f.size + 4 <= b.length && !frame(at + f.size)) { at++; joined = false; continue; }
+    if (!first) {
+      first = f;
+      const tag = at + 4 + (f.v1 ? (f.mono ? 17 : 32) : (f.mono ? 9 : 17)), word = x => String.fromCharCode(...b.subarray(x, x + 4));
+      const xing = ['Xing', 'Info'].includes(word(tag)), num = x => new DataView(b.buffer).getUint32(x);
+      if (xing || word(at + 36) === 'VBRI') {   // 音の入っていない見出し
+        declared = xing ? (b[tag + 7] & 1 ? num(tag + 8) : -1) : num(at + 50);
+        at += f.size; joined = true; continue;
+      }
+    }
+    if (f.rate !== first.rate || f.v1 !== first.v1) return blob;
+    if (f.kbps !== first.kbps && sizes.length) varies = true;
+    if (!sizes.length) first = f;
+    if (!joined || !runs.length) runs.push([at, 0]);
+    runs[runs.length - 1][1]++;
+    sizes.push(f.size);
+    at += f.size; joined = true;
+  }
+  const wrong = declared >= 0 && Math.abs(declared - sizes.length) > 2;
+  if (!varies && !wrong && runs.length < 2 || sizes.length < 50) return blob;
+
+  const u32 = (...v) => { const d = new DataView(new ArrayBuffer(v.length * 4)); v.forEach((x, i) => d.setUint32(i * 4, x)); return new Uint8Array(d.buffer); };
+  const u16 = (...v) => new Uint8Array(v.flatMap(x => [x >> 8 & 255, x & 255]));
+  const txt = t => new TextEncoder().encode(t);
+  const box = (name, ...body) => {
+    const n = body.reduce((a, x) => a + x.length, 8), out = new Uint8Array(n);
+    out.set(u32(n)); out.set(txt(name), 4);
+    let o = 8; for (const x of body) { out.set(x, o); o += x.length; }
+    return out;
+  };
+  const { rate, v1 } = first, per = v1 ? 1152 : 576, ch = first.mono ? 1 : 2, total = sizes.length * per, bytes = sizes.reduce((a, x) => a + x, 0);
+  const matrix = u32(0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000), bps = Math.round(bytes * 8 * rate / total);
+  const esds = new Uint8Array([3, 21, 0, 1, 0, 4, 13, v1 ? 0x6b : 0x69, 0x15, 0, 0, 0, ...u32(bps, bps), 6, 1, 2]);
+  const table = new Uint8Array(sizes.length * 4), tv = new DataView(table.buffer);
+  sizes.forEach((x, i) => tv.setUint32(i * 4, x));
+  const head = base => [
+    box('ftyp', txt('isom'), u32(512), txt('isommp41')),
+    box('moov',
+      box('mvhd', u32(0, 0, 0, rate, total, 0x10000), u16(0x100, 0), u32(0, 0), matrix, u32(0, 0, 0, 0, 0, 0, 2)),
+      box('trak',
+        box('tkhd', u32(3, 0, 0, 1, 0, total, 0, 0), u16(0, 0, 0x100, 0), matrix, u32(0, 0)),
+        box('mdia',
+          box('mdhd', u32(0, 0, 0, rate, total), u16(0x55c4, 0)),
+          box('hdlr', u32(0, 0), txt('soun'), u32(0, 0, 0), new Uint8Array(1)),
+          box('minf',
+            box('smhd', u32(0, 0)),
+            box('dinf', box('dref', u32(0, 1), box('url ', u32(1)))),
+            box('stbl',
+              box('stsd', u32(0, 1), box('mp4a', u16(0, 0, 0, 1), u32(0, 0), u16(ch, 16, 0, 0), u32(rate * 65536), box('esds', u32(0), esds))),
+              box('stts', u32(0, 1, sizes.length, per)),
+              box('stsc', u32(0, runs.length), ...runs.map((x, i) => u32(i + 1, x[1], 1))),
+              box('stsz', u32(0, 0, sizes.length), table),
+              box('stco', u32(0, runs.length, ...runs.map(x => base + x[0])))))))),
+    new Uint8Array([...u32(b.length + 8), ...txt('mdat')])
+  ];
+  const length = head(0).reduce((a, x) => a + x.length, 0);
+  return new Blob([...head(length), blob], { type: 'audio/mp4' });
+}
+
+/* ================= script ================= */
+function parseSrt(text) {
+  const out = [], src = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n');
+  const time = /^\s*(?:(\d+):)?(\d{1,2}):(\d{1,2})[,.](\d{1,3})\s*-->/;
+  let cue = null;
+  src.forEach((s, i) => {
+    const m = s.match(time);
+    if (m) {
+      // 直前の行は字幕番号なので本文から外す
+      if (cue && /^\s*\d+\s*$/.test(src[i - 1]) && cue.body.length) cue.body.pop();
+      cue = { start: (+m[1] || 0) * 3600 + +m[2] * 60 + +m[3] + +m[4].padEnd(3, '0') / 1000, body: [] };
+      out.push(cue);
+    } else if (cue) cue.body.push(s);
+  });
+  return out.map(c => ({ start: c.start, text: c.body.join('\n').replace(/<\/?(?:i|b|u|font)\b[^>]*>|\{\\[^}]*\}/gi, '').trim() }))
+    .filter(c => c.text).sort((a, b) => a.start - b.start);
+}
+function renderScript(text) {
+  synced = extOf(page.scriptName) === 'srt';
+  const items = synced ? parseSrt(text)
+    : text ? text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').replace(/\n+$/, '').split('\n').map(t => ({ start: null, text: t.trim() })) : [];
+  const checked = new Set(page.checks), frag = document.createDocumentFragment();
+  lines = [];
+  for (const it of items) {
+    if (!it.text) { const g = document.createElement('div'); g.className = 'gap'; frag.append(g); continue; }
+    const i = lines.length, el = document.createElement('div'), label = document.createElement('label'),
+      box = document.createElement('input'), btn = document.createElement('button');
+    el.className = 'line'; label.className = 'check'; btn.className = 'text';
+    box.type = 'checkbox'; box.checked = checked.has(i); box.setAttribute('aria-label', `${i + 1}行目`);
+    btn.type = 'button'; btn.textContent = it.text;
+    box.onchange = () => mark(i, box.checked);
+    btn.onclick = () => tapLine(i);
+    label.append(box); el.append(label, btn); frag.append(el);
+    lines.push({ ...it, el, box });
+  }
+  scroller.classList.toggle('sync', synced);
+  scroller.replaceChildren(frag);
+  scroller.scrollTop = 0;
+  active = -1;
+  setActive(lineAt(audio.currentTime), false);
+  if (synced && active < 0) center(0, false);
+  $('clearBtn').disabled = !page.checks.length;
+}
+function mark(i, on) {
+  const set = new Set(page.checks);
+  on ? set.add(i) : set.delete(i);
+  page.checks = [...set].sort((a, b) => a - b);
+  lines[i].box.checked = on;
+  $('clearBtn').disabled = !page.checks.length;
+  savePage(page);
+}
+$('clearBtn').onclick = () => {
+  page.checks = [];
+  lines.forEach(l => l.box.checked = false);
+  $('clearBtn').disabled = true;
+  savePage(page);
+};
+function tapLine(i) {
+  if (!page.checks.includes(i)) mark(i, true);
+  if (!synced || !audioUrl) return;
+  audio.currentTime = startOf(i);
+  setActive(i, true, true);
+  play();
+}
+$('kind').onchange = e => {
+  page.kind = +e.target.value;
+  savePage(page);
+  setActive(lineAt(audio.currentTime), true, true);
+};
+
+/* 字幕の開始時刻。2回の音声は、前の英文が全て2回ずつ読まれるので開始が2倍になる */
+const startOf = i => lines[i].start * page.kind;
+function lineAt(t) {
+  if (!synced || !audioUrl) return -1;
+  let lo = 0, hi = lines.length;
+  while (lo < hi) { const m = (lo + hi) >> 1; startOf(m) <= t + 0.05 ? lo = m + 1 : hi = m; }
+  return lo - 1;
+}
+function setActive(i, smooth = true, force = false) {
+  if (i === active && !force) return;
+  if (lines[active]) lines[active].el.classList.remove('now');
+  active = i;
+  if (!lines[i]) return;
+  lines[i].el.classList.add('now');
+  center(i, smooth);
+}
+/* 再生中の行を枠の中央へ。指でスクロール中でも中央へ動かし、その指が離れるまでスクロールを受け付けない */
+let unlock = 0, touching = false, locked = false;
+const calm = matchMedia('(prefers-reduced-motion:reduce)');
+function center(i, smooth) {
+  const l = lines[i];
+  if (!l) return;
+  const top = l.el.offsetTop + l.el.offsetHeight / 2 - scroller.clientHeight / 2;
+  const soft = smooth && !calm.matches && !document.hidden;
+  clearTimeout(unlock);
+  locked = true;
+  scroller.style.overflowY = 'hidden';
+  scroller.scrollTo({ top, behavior: soft ? 'smooth' : 'instant' });
+  unlock = setTimeout(() => {
+    scroller.scrollTo({ top, behavior: 'instant' });
+    locked = false;
+    if (!touching) scroller.style.overflowY = '';
+  }, soft ? 420 : 60);
+}
+scroller.addEventListener('touchstart', () => touching = true, { passive: true });
+['touchend', 'touchcancel'].forEach(n => addEventListener(n, e => {
+  touching = e.touches.length > 0;
+  if (!touching && !locked) scroller.style.overflowY = '';
+}, { passive: true }));
+new ResizeObserver(() => { if (active >= 0) center(active, false); }).observe(scroller);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && active >= 0) center(active, false); });
+
+/* ================= 音声の再生 ================= */
+/* 一時停止の区別
+   画面のボタン              ：ここのpause()だけが起きる            → 止まったまま
+   イヤホンのタップ、通知など ：ChromeがmediaSessionの'pause'を呼ぶ → 1秒後に再生
+   イヤホンの接続解除、着信   ：Chromeが音声を直接止める（呼ばれない）→ 止まったまま */
+let mode = 'stopped';   // playing：再生中  waiting：自動再生までの1秒  stopped：停止
+let timer = 0, silent = false, tapped = false, savedAt = 0;
+
+/* 待っている1秒の間だけ流す無音。画面が消えていてもスマホを休止させず、
+   その1秒の間に接続が切れたことも検知できる */
+const quiet = new Audio();
+quiet.loop = true;
+quiet.src = URL.createObjectURL((() => {
+  const rate = 8000, n = rate * 20, v = new DataView(new ArrayBuffer(44 + n));
+  const put = (at, t) => [...t].forEach((c, i) => v.setUint8(at + i, c.charCodeAt(0)));
+  put(0, 'RIFF'); v.setUint32(4, 36 + n, true); put(8, 'WAVEfmt '); v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate, true);
+  v.setUint16(32, 1, true); v.setUint16(34, 8, true); put(36, 'data'); v.setUint32(40, n, true);
+  new Uint8Array(v.buffer, 44).fill(128);
+  return new Blob([v], { type: 'audio/wav' });
+})());
+
+let original = null;   // playable()で目次を付けたときの、元の音声
+function setAudio(blob, pos = 0, from = blob) {
+  clearTimeout(timer);
+  original = from !== blob ? from : null;
+  if (audioUrl) URL.revokeObjectURL(audioUrl);
+  audioUrl = blob ? URL.createObjectURL(blob) : '';
+  if (audioUrl) { audio.src = audioUrl; audio.currentTime = pos || 0; }
+  else { audio.removeAttribute('src'); audio.load(); }
+  $('playBtn').disabled = seek.disabled = !audioUrl;
+  setMode('stopped');
+  $('total').textContent = '0:00';
+  drawTime();
+  if ('mediaSession' in navigator && audioUrl) navigator.mediaSession.metadata = new MediaMetadata({ title: page.name, artist: document.title });
+}
+function setMode(m) {
+  mode = m;
+  player.dataset.mode = m;
+  $('playBtn').setAttribute('aria-label', { playing: '一時停止', waiting: '停止したままにする', stopped: '再生' }[m]);
+  if ('mediaSession' in navigator) navigator.mediaSession.playbackState = m === 'playing' ? 'playing' : 'paused';
+}
+function play() {
+  if (!audioUrl) return;
+  clearTimeout(timer);
+  audio.play().catch(e => { if (e.name !== 'AbortError') stayStopped(); });
+}
+function stayStopped() {
+  clearTimeout(timer);
+  tapped = false;
+  setMode('stopped');
+  quiet.pause();
+}
+/* イヤホンのタップによる一時停止。無音を先に流してから止める */
+function pauseByTap() {
+  if (mode === 'waiting') return stayStopped();
+  if (audio.paused || tapped) return;
+  tapped = true;
+  const stop = () => { if (tapped && !audio.paused) audio.pause(); };
+  quiet.currentTime = 0;
+  quiet.play().then(stop, stop);
+  setTimeout(stop, 150);
+}
+// ページの切り替えなどで止めるとき
+function silentPause() {
+  savePosition();
+  if (!audio.paused) { silent = true; audio.pause(); }
+  stayStopped();
+}
+/* 最後の位置をページごとに保存する */
+function savePosition() {
+  if (!page || !audioUrl || !audio.readyState) return;   // 読み込みが済むまでは保存済みの位置を守る
+  savedAt = performance.now();
+  const t = audio.ended ? 0 : Math.round(audio.currentTime * 100) / 100;
+  if (t === page.pos) return;
+  page.pos = t;
+  if (pages.includes(page)) savePage(page);
+}
+audio.addEventListener('play', () => {
+  clearTimeout(timer);
+  silent = tapped = false;
+  setMode('playing');
+  requestAnimationFrame(tick);
+});
+audio.addEventListener('playing', () => quiet.pause());
+audio.addEventListener('pause', () => {
+  if (silent) { silent = false; return; }
+  savePosition();
+  if (!tapped || audio.ended) return stayStopped();
+  tapped = false;
+  setMode('waiting');
+  timer = setTimeout(play, RESUME_MS);
+});
+// 待っている間に無音が止められたら、接続解除や着信なので自動再生をやめる
+quiet.addEventListener('pause', () => { if (mode === 'waiting' || tapped) stayStopped(); });
+// 着信の後などにChromeが無音だけを再開したときは止める
+quiet.addEventListener('playing', () => { if (mode !== 'waiting' && !tapped) quiet.pause(); });
+
+$('playBtn').onclick = () => {
+  if (mode === 'waiting') stayStopped();
+  else if (audio.paused) play();
+  else { tapped = false; audio.pause(); }
+};
+if ('mediaSession' in navigator) {
+  const on = (name, fn) => { try { navigator.mediaSession.setActionHandler(name, fn); } catch {} };
+  on('play', () => mode === 'waiting' ? stayStopped() : play());
+  on('pause', pauseByTap);
+  on('seekto', d => { audio.currentTime = d.seekTime; follow(); });
+}
+audio.addEventListener('seeked', () => { if (mode !== 'playing') savePosition(); tellPosition(); });
+audio.addEventListener('playing', tellPosition);
+document.addEventListener('visibilitychange', () => { if (document.hidden) savePosition(); });
+addEventListener('pagehide', savePosition);
+// ロック画面に再生位置を伝える
+function tellPosition() {
+  if (!('mediaSession' in navigator) || !(audio.duration > 0) || !isFinite(audio.duration)) return;
+  navigator.mediaSession.setPositionState({ duration: audio.duration, playbackRate: 1, position: Math.min(audio.currentTime, audio.duration) });
+}
+audio.addEventListener('error', () => {
+  if (!audioUrl) return;
+  if (original) return setAudio(original, page.pos);   // 目次付きで再生できなければ元の音声を使う
+  setMode('stopped');
+  toast('この音声ファイルは再生できません');
+});
+audio.addEventListener('durationchange', () => {
+  const d = isFinite(audio.duration) ? audio.duration : 0;
+  seek.max = d || 1;
+  $('total').textContent = clock(d);
+  drawTime();
+});
+function clock(s) {
+  s = Math.floor(s);
+  const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(s % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`;
+}
+function drawTime() {
+  const t = audio.currentTime || 0;
+  seek.value = t;
+  seek.style.setProperty('--p', (t / seek.max * 100) + '%');
+  const c = clock(t);
+  if ($('now').textContent !== c) $('now').textContent = c;
+  seek.setAttribute('aria-valuetext', c);
+}
+function follow() {
+  drawTime();
+  setActive(lineAt(audio.currentTime));
+  if (mode === 'playing' && performance.now() - savedAt > 5000) savePosition();   // 突然閉じられたときのため
+}
+function tick() { if (mode !== 'playing') return; follow(); requestAnimationFrame(tick); }
+audio.addEventListener('timeupdate', follow);   // 画面が消えている間はこちらで追う
+seek.oninput = () => { audio.currentTime = +seek.value; follow(); };
+
+/* ================= ポップアップ ================= */
+let popup = null, opener = null, watcher = null;
+function openPop(id) {
+  opener = document.activeElement;
+  popup = $(id);
+  popup.hidden = false;
+  $('main').inert = true;
+  popup.querySelector('[data-close]').focus({ preventScroll: true });
+  // スマホの「戻る」でもポップアップだけを閉じる
+  if ('CloseWatcher' in window) { watcher = new CloseWatcher(); watcher.onclose = () => { watcher = null; closePop(); }; }
+}
+function closePop() {
+  if (!popup) return;
+  if (popup.contains(document.activeElement)) document.activeElement.blur();   // 入力中の名前を確定
+  popup.hidden = true;
+  popup = null;
+  $('main').inert = false;
+  if (watcher) { const w = watcher; watcher = null; w.onclose = null; w.destroy(); }
+  if (opener) opener.focus({ preventScroll: true });
+}
+document.querySelectorAll('.shade').forEach(s => s.onclick = e => { if (e.target === s || e.target.closest('[data-close]')) closePop(); });
+if (!('CloseWatcher' in window)) document.addEventListener('keydown', e => { if (e.key === 'Escape') closePop(); });
+
+$('helpBtn').onclick = () => {
+  const r = $('phone').getBoundingClientRect();
+  $('size').textContent = `画面サイズ ${Math.round(r.width)} × ${Math.round(r.height)}`;
+  openPop('helpPop');
+};
+$('pagesBtn').onclick = () => { renderList(); openPop('pagesPop'); };
+
+let toastTimer = 0;
+function toast(text, action, fn) {
+  const t = $('toast'), b = t.querySelector('button');
+  t.querySelector('span').textContent = text;
+  b.hidden = !action; b.textContent = action || '';
+  b.onclick = () => { t.hidden = true; fn(); };
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.hidden = true, action ? 7000 : 4000);
+}
+
+/* ================= ページの一覧 ================= */
+const ICON = {
+  edit: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 17l1-4L13.5 3.5l3 3L7 16zM11.5 5.5l3 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>',
+  del: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5.5h14M8 5V3h4v2M5 5.5l.8 11.5h8.4L15 5.5M8.3 8.5v5.5M11.7 8.5v5.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>',
+  ok: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 10.5l4.5 4.5 9-10" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>'
+};
+function iconBtn(icon, label, fn) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'icon'; b.innerHTML = ICON[icon]; b.setAttribute('aria-label', label); b.onclick = fn;
+  return b;
+}
+function renderList(editing = null, isNew = false) {
+  $('pageList').replaceChildren(...pages.map(p => {
+    const li = document.createElement('li');
+    if (p === page) li.setAttribute('aria-current', 'true');
+    if (p === editing) {
+      const input = document.createElement('input');
+      let done = false;
+      const commit = () => {
+        if (done) return;
+        done = true;
+        const v = input.value.trim();
+        if (v && v !== p.name) { p.name = v; savePage(p); if (p === page) $('pageName').textContent = v; }
+      };
+      input.className = 'edit'; input.value = p.name; input.maxLength = 80; input.setAttribute('aria-label', 'ページ名'); input.enterKeyHint = 'done';
+      const finish = () => { commit(); if (isNew) closePop(); else renderList(); };
+      input.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) finish(); };
+      // すぐに一覧を描き直すと、同時に押したボタンが効かなくなるため少し待つ
+      input.onblur = () => { commit(); setTimeout(() => { if (input.isConnected) renderList(); }, 300); };
+      const ok = iconBtn('ok', '決定', finish);
+      ok.onpointerdown = e => e.preventDefault();   // 先に入力欄のblurが起きないようにする
+      li.append(input, ok);
+      return li;
+    }
+    const pick = document.createElement('button');
+    pick.type = 'button'; pick.className = 'pick'; pick.textContent = p.name;
+    pick.onclick = () => { closePop(); if (p !== page) openPage(p); };
+    li.append(pick, iconBtn('edit', `${p.name}の名前を変更`, () => renderList(p)), iconBtn('del', `${p.name}を削除`, () => deletePage(p)));
+    return li;
+  }));
+  const input = $('pageList').querySelector('.edit');
+  if (input) { input.focus(); input.select(); }
+}
+$('newBtn').onclick = async () => {
+  try { renderList(await createPage(), true); } catch (e) { saveFailed(e); }
+};
+async function deletePage(p) {
+  try {
+    if (p === page) silentPause();
+    const [a, s] = await Promise.all([store.get('audio', p.id), store.get('scripts', p.id)]);
+    await store.del(p.id);
+    const at = pages.indexOf(p);
+    pages.splice(at, 1);
+    if (p === page) await (pages.length ? openPage(pages[Math.min(at, pages.length - 1)]) : createPage());
+    renderList();
+    toast(`「${p.name}」を削除しました`, '元に戻す', async () => {
+      const items = [['pages', p]];
+      if (a) items.push(['audio', a]);
+      if (s) items.push(['scripts', s]);
+      try { await store.put(items); } catch (e) { return saveFailed(e); }
+      pages.splice(at, 0, p);
+      await openPage(p);
+      if (popup) renderList();
+    });
+  } catch (e) { saveFailed(e); }
+}
+
+/* ================= エクスポートとインポート（ZIP） ================= */
+const safe = s => (s.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').replace(/^[. ]+|[. ]+$/g, '') || '_');
+const shorten = (s, n) => { const e = extOf(s); const x = e ? '.' + e : ''; return [...s.slice(0, s.length - x.length)].slice(0, n).join('') + x; };
+
+const CRC = Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n; });
+async function crcOf(blob) {
+  let c = -1;
+  for (let at = 0; at < blob.size; at += 4194304) {   // 大きな音声でもメモリーを使いすぎないよう4MBずつ読む
+    const b = new Uint8Array(await blob.slice(at, at + 4194304).arrayBuffer());
+    for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8);
+  }
+  return (c ^ -1) >>> 0;
+}
+/* files: [{path, blob}]。音声は圧縮しても小さくならないため、そのまま格納する */
+async function makeZip(files, show) {
+  const d = new Date(), parts = [], list = [];
+  const time = d.getHours() << 11 | d.getMinutes() << 5 | d.getSeconds() >> 1;
+  const date = d.getFullYear() - 1980 << 9 | d.getMonth() + 1 << 5 | d.getDate();
+  let at = 0;
+  for (const [i, f] of files.entries()) {
+    show(`${i + 1} / ${files.length}`);
+    const name = new TextEncoder().encode(f.path), crc = await crcOf(f.blob);
+    const head = (size, sig, skip) => {
+      const v = new DataView(new ArrayBuffer(size));
+      v.setUint32(0, sig, true);
+      [20, 0x0800, 0, time, date].forEach((x, k) => v.setUint16(skip + k * 2, x, true));
+      [crc, f.blob.size, f.blob.size].forEach((x, k) => v.setUint32(skip + 10 + k * 4, x, true));
+      v.setUint16(skip + 22, name.length, true);
+      return v;
+    };
+    const c = head(46, 0x02014b50, 6);
+    c.setUint16(4, 20, true); c.setUint32(42, at, true);
+    list.push(c, name);
+    parts.push(head(30, 0x04034b50, 4), name, f.blob);
+    at += 30 + name.length + f.blob.size;
+    if (at > 0xf0000000) throw new Error('big');   // ZIPの上限（約4GB）
+  }
+  const size = list.reduce((n, x) => n + x.byteLength, 0), e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true);
+  e.setUint32(12, size, true); e.setUint32(16, at, true);
+  return new Blob([...parts, ...list, e], { type: 'application/zip' });
+}
+/* ZIPの中身を {パス: 取り出す関数} で返す */
+async function openZip(file) {
+  const view = async (a, b) => new DataView(await file.slice(a, b).arrayBuffer());
+  const from = Math.max(0, file.size - 65557), tail = await view(from, file.size);
+  let e = tail.byteLength - 22;
+  while (e >= 0 && tail.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error('none');
+  const start = tail.getUint32(e + 16, true), dir = await view(start, start + tail.getUint32(e + 12, true)), map = new Map();
+  for (let p = 0, n = tail.getUint16(e + 10, true); n > 0; n--) {
+    if (dir.getUint32(p, true) !== 0x02014b50) throw new Error('none');
+    const method = dir.getUint16(p + 10, true), crc = dir.getUint32(p + 16, true), packed = dir.getUint32(p + 20, true),
+      len = dir.getUint16(p + 28, true), at = dir.getUint32(p + 42, true);
+    map.set(decodeText(dir.buffer.slice(p + 46, p + 46 + len)), async type => {
+      const h = await view(at, at + 30), body = at + 30 + h.getUint16(26, true) + h.getUint16(28, true);
+      const raw = file.slice(body, body + packed);
+      // 展開してから作り直した（圧縮された）ZIPも読めるようにする
+      const buf = method === 8 ? await new Response(raw.stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()
+        : method === 0 ? await raw.arrayBuffer() : null;
+      const out = buf && new Blob([buf], { type });
+      if (!out || await crcOf(out) !== crc) throw new Error('lost');
+      return out;
+    });
+    p += 46 + len + dir.getUint16(p + 30, true) + dir.getUint16(p + 32, true);
+  }
+  return map;
+}
+
+async function busy(btn, fn) {
+  const label = btn.textContent;
+  $('importBtn').disabled = $('exportBtn').disabled = $('newBtn').disabled = true;
+  try { await fn(t => btn.textContent = t); }
+  finally { btn.textContent = label; $('importBtn').disabled = $('exportBtn').disabled = $('newBtn').disabled = false; }
+}
+$('exportBtn').onclick = () => busy($('exportBtn'), async show => {
+  try {
+    savePosition();
+    const d = new Date(), two = n => String(n).padStart(2, '0');
+    const name = `リスニングプレーヤー_${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}`;
+    const data = { app: DB_NAME, version: 1, exportedAt: d.toISOString(), current: pages.indexOf(page), pages: [] }, files = [];
+    for (const [i, p] of pages.entries()) {
+      const [a, s] = await Promise.all([store.get('audio', p.id), store.get('scripts', p.id)]);
+      const folder = `${String(i + 1).padStart(3, '0')}_${shorten(safe(p.name), 40)}`;
+      const rec = { name: p.name, folder, createdAt: p.createdAt, kind: p.kind, checks: p.checks, pos: p.pos || 0, audio: null, script: null };
+      if (a) {
+        rec.audio = { name: p.audioName, file: 'audio_' + shorten(safe(p.audioName), 60), type: a.blob.type };
+        files.push({ path: `${name}/${folder}/${rec.audio.file}`, blob: a.blob });
+      }
+      if (s) {
+        rec.script = { name: p.scriptName, file: 'script_' + shorten(safe(p.scriptName), 60) };
+        files.push({ path: `${name}/${folder}/${rec.script.file}`, blob: new Blob([s.text]) });
+      }
+      data.pages.push(rec);
+    }
+    files.push({ path: `${name}/${DATA_FILE}`, blob: new Blob([JSON.stringify(data, null, 2)]) });
+    const url = URL.createObjectURL(await makeZip(files, show)), a = document.createElement('a');
+    a.href = url; a.download = name + '.zip';
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 600000);
+  } catch (err) {
+    console.error(err);
+    toast(err.message === 'big' ? '合計が4GBを超えるため、エクスポートできません。ページを減らしてください' : 'エクスポートできませんでした。空き容量を確認してください');
+  }
+});
+
+/* 全ての中身を確認してから入れ替える。読み込めないときは今のデータを残す */
+$('importBtn').onclick = async () => {
+  const file = await chooseFile('zipInput', 'エクスポートしたZIP', { 'application/zip': ['.zip'] });
+  if (!file) return;
+  busy($('importBtn'), async show => {
+    try {
+      const zip = await openZip(file);
+      const found = [...zip.keys()].filter(k => k === DATA_FILE || k.endsWith('/' + DATA_FILE));
+      if (found.length !== 1) throw new Error('none');
+      const base = found[0].slice(0, -DATA_FILE.length);
+      const get = (folder, name, type) => { const f = zip.get(base + folder + '/' + name); if (!f) throw new Error('lost'); return f(type); };
+      const data = JSON.parse(await (await zip.get(found[0])()).text());
+      if (data.app !== DB_NAME || !Array.isArray(data.pages)) throw new Error('none');
+      const list = [], items = [];
+      for (const [i, r] of data.pages.entries()) {
+        show(`${i + 1} / ${data.pages.length}`);
+        const p = {
+          id: newId(), name: String(r.name), createdAt: +r.createdAt || Date.now(), kind: r.kind === 1 ? 1 : 2,
+          checks: (r.checks || []).filter(Number.isInteger), pos: +r.pos || 0, audioName: '', scriptName: ''
+        };
+        if (r.audio) {
+          p.audioName = String(r.audio.name);
+          items.push(['audio', { id: p.id, blob: await get(r.folder, r.audio.file, r.audio.type) }]);
+        }
+        if (r.script) {
+          p.scriptName = String(r.script.name);
+          items.push(['scripts', { id: p.id, text: await (await get(r.folder, r.script.file)).text() }]);
+        }
+        list.push(p);
+        items.push(['pages', p]);
+      }
+      silentPause();
+      await store.replace(items);
+      keepData();
+      page = null;
+      pages = list;
+      $('toast').hidden = true;
+      if (pages.length) await openPage(pages[data.current] || pages[0]); else await createPage();
+      closePop();
+      toast(`${list.length}ページをインポートしました`);
+    } catch (err) {
+      console.error(err);
+      toast(err.message === 'none' || err instanceof SyntaxError ? 'エクスポートしたZIPファイルを選んでください'
+        : err.name === 'QuotaExceededError' ? '保存容量が足りないため、インポートできません'
+        : 'ZIPの中に読み込めないファイルがあります。今のデータはそのままです');
+    }
+  });
+};
+
+/* ================= 開始 ================= */
+(async () => {
+  store = await openStore();
+  pages = (await store.all('pages')).sort((a, b) => b.createdAt - a.createdAt);
+  const cur = await store.get('settings', 'current');
+  if (pages.length) await openPage(pages.find(p => cur && p.id === cur.value) || pages[0]);
+  else await createPage();
+  if (store.temporary) toast('この画面では保存できません。Chromeの通常のタブで開いてください');
+})().catch(e => { console.error(e); toast('保存データを読み込めませんでした。ページを開き直してください'); });
+</script>
+</body>
+</html>

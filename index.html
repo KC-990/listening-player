@@ -50,18 +50,20 @@ h1{flex:1;margin:0;font-size:17px;font-weight:700;line-height:1.2}
 .btn svg{width:14px;height:14px}
 .tools .btn,.toast .btn{height:38px}
 .page-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700;font-size:15px}
-.files{gap:10px}
-.file{flex:1 1 0;min-width:0;display:flex;align-items:center;gap:6px}
-.file .btn{padding:0 9px}
-.fname{flex:1;min-width:0;display:flex;font-size:13px}
+.files{gap:5px}
+.files .btn{padding:0 7px}
+.fname{flex:1 1 0;min-width:0;display:flex;font-size:12px}
 .fname .stem{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fname .ext{flex:none}
-.kind{flex:1;border:0;margin:0;padding:0;gap:0;min-inline-size:0;white-space:nowrap}
-.kind legend{display:contents}
-.kind .cap{margin-right:4px}
-.kind label{display:flex;align-items:center;gap:5px;height:33px;padding:0 6px 0 5px;cursor:pointer}
-.kind input{appearance:none;flex:none;width:20px;height:20px;margin:0;border:1.5px solid #000;border-radius:50%;background:#fff;cursor:pointer}
-.kind input:checked{background:radial-gradient(circle,#000 0 5px,#fff 5.7px)}
+.kind{flex:none;display:flex;border:0;margin:0;padding:0;min-inline-size:0;white-space:nowrap}
+.kind label{display:flex;align-items:center;gap:3px;height:33px;padding:0 3px;cursor:pointer}
+.kind input{appearance:none;flex:none;width:18px;height:18px;margin:0;border:1.5px solid #000;border-radius:50%;background:#fff;cursor:pointer}
+.kind input:checked{background:radial-gradient(circle,#000 0 4.5px,#fff 5.2px)}
+.marks{gap:6px}
+.marks .btn{padding:0 8px}
+.marks span{flex:none;font-size:13px;white-space:nowrap}
+.key{flex:1;min-width:0;height:33px;padding:0 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:1.5px solid #000;border-radius:2px;background:#fff;font-size:13px}
+.key.wait{border-color:#1684c4;background:#1684c4;color:#fff}
 
 /* ---- 音声再生バー（左端から右端まで） ---- */
 .player{flex:none;display:flex;align-items:center;gap:8px;height:52px;padding:0 10px 0 8px;background:var(--band);color:#fff}
@@ -128,7 +130,7 @@ h1{flex:1;margin:0;font-size:17px;font-weight:700;line-height:1.2}
 .toast .btn{color:var(--ink)}
 .toast .btn:active{background:#c3e2f1}
 
-@media (max-width:349px){.top .btn,.kind{font-size:12px}.top .btn{padding:0 7px}}
+@media (max-width:399px){.top .btn,.kind{font-size:12px}.top .files .btn,.top .marks .btn{padding:0 5px}.files{gap:3px}.marks{gap:4px}.marks span,.key{font-size:11px}}
 </style>
 </head>
 <body>
@@ -145,22 +147,19 @@ h1{flex:1;margin:0;font-size:17px;font-weight:700;line-height:1.2}
         <div class="page-name" id="pageName"></div>
       </div>
       <div class="row files">
-        <div class="file">
-          <button class="btn" id="audioBtn" type="button" aria-label="音声アップロード"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M7 11V2M3 6l4-4 4 4M1.5 13h11" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>音声</button>
-          <div class="fname" id="audioName"></div>
-        </div>
-        <div class="file">
-          <button class="btn" id="scriptBtn" type="button" aria-label="scriptアップロード"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M7 11V2M3 6l4-4 4 4M1.5 13h11" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>script</button>
-          <div class="fname" id="scriptName"></div>
-        </div>
-      </div>
-      <div class="row" style="gap:4px">
-        <fieldset class="row kind" id="kind">
-          <legend><span class="cap">音声の種類</span></legend>
+        <button class="btn" id="audioBtn" type="button">音声選択</button>
+        <div class="fname" id="audioName"></div>
+        <fieldset class="kind" id="kind" aria-label="音声の種類">
           <label><input type="radio" name="kind" value="1">1回</label>
           <label><input type="radio" name="kind" value="2" checked>2回</label>
         </fieldset>
+        <button class="btn" id="scriptBtn" type="button">script</button>
+        <div class="fname" id="scriptName"></div>
+      </div>
+      <div class="row marks">
         <button class="btn" id="clearBtn" type="button">チェックを一括削除</button>
+        <span id="keyLabel">チェックのキー割り当て</span>
+        <button class="key" id="keyBtn" type="button" aria-labelledby="keyLabel keyBtn"></button>
       </div>
     </div>
 
@@ -202,25 +201,31 @@ h1{flex:1;margin:0;font-size:17px;font-weight:700;line-height:1.2}
           <dt>ページ選択</dt>
           <dd>ページの切り替え、新規作成、名前の変更、削除をします。</dd>
           <dt>エクスポート、インポート</dt>
-          <dd>エクスポートすると、全ページの音声、script、チェック、停止位置を入れたフォルダーを、1つのZIPファイルとしてダウンロードします。インポートでは、そのZIPファイルを開かずにそのまま選びます。今ある全ページを消してから、ZIPの内容に置き換えます。</dd>
-          <dt>音声、script</dt>
-          <dd>ファイルを選びます。scriptはsrtかtxtです。srtは音声に合わせて英文が動き、txtは英文の表示だけです。scriptを選び直すと、そのページのチェックは消えます。</dd>
-          <dt>音声の種類</dt>
+          <dd>エクスポートすると、全ページのscript、チェック、停止位置、音声のファイル名を、1つのZIPファイルとしてダウンロードします。音声そのものは入りません。インポートでは、そのZIPファイルを開かずにそのまま選びます。今ある全ページを消してから、ZIPの内容に置き換えます。音声が再生できないページは、音声選択で選び直してください。</dd>
+          <dt>音声選択</dt>
+          <dd>再生する音声を選びます。音声は複製せず、元の場所のファイルをそのまま再生します。元のファイルを移動、削除、名前変更したときは、選び直してください。Chromeを開き直した後は、最初に再生するとき、ファイルを開く許可を求められます。</dd>
+          <dt>1回、2回</dt>
           <dd>1回は、各英文を1回ずつ読む音声です。2回は、各英文を2回ずつ読む音声で、srtの時刻を2倍にして合わせます。</dd>
+          <dt>script</dt>
+          <dd>srtかtxtを選びます。srtは音声に合わせて英文が動き、txtは英文の表示だけです。scriptを選び直すと、そのページのチェックは消えます。</dd>
+          <dt>チェックのキー割り当て</dt>
+          <dd>右の欄を押してから、使いたいボタンやキーを1回押すと登録します。反応しないときは、もう1回押してください。登録できるのは1つだけです。登録した操作をするたびに、灰色の英文にチェックを付けます。欄を2回続けて押すと、割り当てを消します。</dd>
+          <dd>「再生・停止」は、イヤホンのタップやメディアボタンです。音声を止めてチェックを付け、もう一度押すと続きから再生します。「次の曲」「前の曲」とテンキーなどのキーは、音声を止めずにチェックを付けます。テンキーなどのキーは、このページを画面に表示している間だけ使えます。</dd>
           <dt>英文をタップ</dt>
           <dd>その英文から再生し、チェックを付けます。再生中の英文は、背景を灰色にし、左端に線を付けて中央に表示します。</dd>
           <dt>チェックボックスをタップ</dt>
           <dd>チェックを付けたり外したりします。再生位置は変わりません。</dd>
           <dt>一時停止</dt>
-          <dd>画面のボタンでもイヤホンのタップでも、止まったままになります。もう一度押すかタップすると、続きから再生します。イヤホンのタップで止めたときは、そのとき再生していた英文にチェックを付けます。ロック画面や通知のボタンで止めたときも同じです。</dd>
+          <dd>画面のボタンでもイヤホンのタップでも、止まったままになります。もう一度押すかタップすると、続きから再生します。ロック画面や通知のボタンは、イヤホンのタップと同じ動きです。</dd>
           <dt>続きから再生</dt>
           <dd>最後の位置をページごとに覚えます。ブラウザを閉じても、次はその位置から再生します。</dd>
           <dt>データの保存先</dt>
-          <dd>この端末のブラウザの中だけに保存します。このURLを他の人が開いても、中身は見えません。Chromeで閲覧データの「Cookieとサイトデータ」を削除すると、ここのデータも消えます。</dd>
+          <dd>script、チェック、停止位置、音声の場所を、この端末のブラウザの中だけに保存します。このURLを他の人が開いても、中身は見えません。Chromeで閲覧データの「Cookieとサイトデータ」を削除すると、ここのデータも消えます。</dd>
           <dt>操作の記録</dt>
           <dd>新しい順です。イヤホンをタップしても「イヤホン」の行が増えないときは、タップの指示がこのページまで届いていません。</dd>
         </dl>
         <ul class="log" id="log"></ul>
+        <p class="size" id="oldAudio" hidden></p>
         <p class="size" id="size"></p>
       </div>
     </div>
@@ -302,8 +307,10 @@ let page = null;       // 表示中のページ
 let lines = [];        // [{text, start, el, box}]  startは1回の音声での開始秒。txtはnull
 let synced = false;    // srtならtrue
 let active = -1;       // 再生中の行
-let audioUrl = '';
-let loadNo = 0;
+let audioUrl = '';      // 開いている音声。まだ開いていなければ空
+let source = null;      // 表示中のページの音声の記録 {id, name, size, handle}。以前の版は {id, blob}
+let loadNo = 0, loading = null;
+const nowTime = () => audioUrl ? audio.currentTime : page && page.pos || 0;
 
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
 const savePage = p => store.put([['pages', p]]).catch(saveFailed);
@@ -321,7 +328,7 @@ function defaultName() {
   return name;
 }
 async function createPage() {
-  const p = { id: newId(), name: defaultName(), createdAt: Date.now(), kind: 2, checks: [], pos: 0, audioName: '', scriptName: '' };
+  const p = { id: newId(), name: defaultName(), createdAt: Date.now(), kind: 2, checks: [], pos: 0, dur: 0, audioName: '', scriptName: '' };
   await store.put([['pages', p]]);
   pages.unshift(p);
   await openPage(p);
@@ -331,16 +338,20 @@ async function openPage(p) {
   const no = ++loadNo;
   silentPause();
   page = p;
+  source = null;
+  setAudio(null);
   $('pageName').textContent = p.name;
   document.querySelector(`#kind input[value="${p.kind}"]`).checked = true;
   showFileName('audioName', p.audioName);
   showFileName('scriptName', p.scriptName);
   store.put([['settings', { id: 'current', value: p.id }]]).catch(() => {});
   const [a, s] = await Promise.all([store.get('audio', p.id), store.get('scripts', p.id)]);
-  const src = a && await playable(a.blob);
   if (no !== loadNo) return;
-  setAudio(src, p.pos, a && a.blob);
+  source = a || null;
   renderScript(s ? s.text : '');
+  // 許可が残っていればすぐに開く。残っていなければ、再生を押したときに許可を求める
+  const file = a && await fileOf(a, false).catch(() => null);
+  if (file && no === loadNo) await loadAudio(file);
 }
 function showFileName(id, name) {
   const dot = name.lastIndexOf('.'), cut = dot > 0 ? dot : name.length;
@@ -351,10 +362,8 @@ function showFileName(id, name) {
   $(id).title = name;
 }
 
-/* ================= 音声とscriptのアップロード ================= */
+/* ================= 音声とscriptの選択 ================= */
 const AUDIO_TYPES = { mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav', ogg: 'audio/ogg', aac: 'audio/aac' };
-// 中身を全て読み取って複製する。元のファイルを後で移動や削除しても再生できるようにするため
-const copyOf = async (f, type) => new Blob([await f.arrayBuffer()], { type });
 const extOf = name => (name.match(/\.([^.]+)$/) || ['', ''])[1].toLowerCase();
 
 // Androidではsrtなどが選べなくなることがあるため、選べる種類を絞るのはPCだけにする
@@ -365,7 +374,7 @@ async function chooseFile(inputId, description, accept) {
   if (window.showOpenFilePicker) {
     try {
       const [h] = await showOpenFilePicker({ startIn: 'downloads', ...(isAndroid ? {} : { types: [{ description, accept }] }) });
-      return await h.getFile();
+      return { file: await h.getFile(), handle: h };
     } catch (e) {
       if (e.name === 'AbortError') return null;
       console.warn(e);   // 使えない環境では下の通常の選択に切り替える
@@ -375,37 +384,82 @@ async function chooseFile(inputId, description, accept) {
   if (inputId !== 'audioInput' && !isAndroid) input.accept = Object.values(accept).flat().join();
   return new Promise(ok => {
     input.value = '';
-    input.onchange = () => ok(input.files[0] || null);
+    input.onchange = () => ok(input.files[0] ? { file: input.files[0] } : null);
     input.oncancel = () => ok(null);
     input.click();
   });
 }
 
+/* 音声は複製せず、ファイルへの参照（handle）だけを保存する。
+   参照を作れないブラウザでは、ページを開いている間だけ使える */
+const sessionFiles = new Map();
+async function fileOf(rec, ask) {
+  if (rec.blob) return rec.blob;   // 以前の版が複製した音声
+  if (!rec.handle) return sessionFiles.get(rec.id) || null;
+  const mode = { mode: 'read' };
+  const state = ask ? await rec.handle.requestPermission(mode) : await rec.handle.queryPermission(mode);
+  return state === 'granted' ? rec.handle.getFile() : null;
+}
+function loadAudio(file) {
+  const no = ++loadNo, p = page;
+  const work = (async () => {
+    const typed = file.type ? file : file.slice(0, file.size, AUDIO_TYPES[extOf(p.audioName)] || '');
+    const src = await playable(typed);
+    if (no !== loadNo) return;
+    setAudio(src, p.pos, typed);
+    setActive(lineAt(nowTime()), false);
+  })();
+  loading = work;
+  return work.finally(() => { if (loading === work) loading = null; });
+}
+/* 再生する直前に、まだ開いていない音声を開く。開けたらtrue */
+async function openAudio() {
+  const p = page, rec = source;
+  if (loading) await loading.catch(() => {});
+  if (p !== page) return false;
+  if (audioUrl) return true;
+  try {
+    const file = rec && await fileOf(rec, true);
+    if (p !== page) return false;
+    if (!file) {
+      toast(rec && rec.handle ? '音声ファイルを開く許可がないため、再生できません' : `音声選択で「${p.audioName}」を選び直してください`);
+      return false;
+    }
+    await loadAudio(file);
+    return p === page && !!audioUrl;
+  } catch (e) {
+    console.warn(e);
+    if (p === page) toast(`「${p.audioName}」を開けません。音声選択で選び直してください`);
+    return false;
+  }
+}
 $('audioBtn').onclick = async () => {
   const p = page;
-  const f = await chooseFile('audioInput', '音声', { 'audio/*': Object.keys(AUDIO_TYPES).map(x => '.' + x) });
-  if (!f) return;
-  if (!f.type.startsWith('audio/') && !AUDIO_TYPES[extOf(f.name)]) return toast('音声ファイルを選んでください');
-  const next = { ...p, audioName: f.name, pos: 0 };
-  try {
-    const blob = await copyOf(f, f.type || AUDIO_TYPES[extOf(f.name)] || '');
-    await store.put([['audio', { id: p.id, blob }], ['pages', next]]);
-  }
-  catch (err) { return saveFailed(err); }
+  const picked = await chooseFile('audioInput', '音声', { 'audio/*': Object.keys(AUDIO_TYPES).map(x => '.' + x) });
+  if (!picked) return;
+  const { file, handle } = picked;
+  if (!file.type.startsWith('audio/') && !AUDIO_TYPES[extOf(file.name)]) return toast('音声ファイルを選んでください');
   if (p === page) silentPause();
-  p.audioName = f.name; p.pos = 0;
-  savePage(p);
+  const old = await store.get('audio', p.id);
+  const same = old && p.audioName === file.name && (old.blob ? old.blob.size : old.size) === file.size;   // 同じ音声なら続きから
+  const change = { audioName: file.name, ...(same ? {} : { pos: 0, dur: 0 }) };
+  const rec = { id: p.id, name: file.name, size: file.size, ...(handle ? { handle } : {}) };
+  try { await store.put([['audio', rec], ['pages', { ...p, ...change }]]); }   // 以前の版の複製は、ここで置き換わって消える
+  catch (err) { return saveFailed(err); }
+  Object.assign(p, change);
+  handle ? sessionFiles.delete(p.id) : sessionFiles.set(p.id, file);
   keepData();
   if (p !== page) return;
-  showFileName('audioName', f.name);
-  const saved = await store.get('audio', p.id);   // 再生は必ず保存済みのデータで行う
-  const src = await playable(saved.blob);
-  if (p === page) { setAudio(src, 0, saved.blob); setActive(lineAt(0), false); }
+  source = rec;
+  setAudio(null);
+  showFileName('audioName', file.name);
+  loadAudio(file).catch(e => { console.warn(e); toast('この音声ファイルは読み込めません'); });
 };
 $('scriptBtn').onclick = async () => {
   const p = page;
-  const f = await chooseFile('scriptInput', 'script', { 'text/plain': ['.srt', '.txt'] });
-  if (!f) return;
+  const picked = await chooseFile('scriptInput', 'script', { 'text/plain': ['.srt', '.txt'] });
+  if (!picked) return;
+  const f = picked.file;
   if (!['srt', 'txt'].includes(extOf(f.name))) return toast('scriptはsrtかtxtを選んでください');
   const text = decodeText(await f.arrayBuffer());
   if (extOf(f.name) === 'srt' && !parseSrt(text).length) return toast('このsrtから字幕を読み取れませんでした');
@@ -548,7 +602,7 @@ function renderScript(text) {
   scroller.replaceChildren(frag);
   scroller.scrollTop = 0;
   active = -1;
-  setActive(lineAt(audio.currentTime), false);
+  setActive(lineAt(nowTime()), false);
   if (synced && active < 0) center(0, false);
   $('clearBtn').disabled = !page.checks.length;
 }
@@ -566,9 +620,10 @@ $('clearBtn').onclick = () => {
   $('clearBtn').disabled = true;
   savePage(page);
 };
-function tapLine(i) {
+async function tapLine(i) {
   if (!page.checks.includes(i)) mark(i, true);
-  if (!synced || !audioUrl) return;
+  if (!synced || !page.audioName) return;
+  if (!audioUrl && !await openAudio()) return;
   audio.currentTime = startOf(i);
   setActive(i, true, true);
   if (audio.paused) cause = '画面';
@@ -577,13 +632,13 @@ function tapLine(i) {
 $('kind').onchange = e => {
   page.kind = +e.target.value;
   savePage(page);
-  setActive(lineAt(audio.currentTime), true, true);
+  setActive(lineAt(nowTime()), true, true);
 };
 
 /* 字幕の開始時刻。2回の音声は、前の英文が全て2回ずつ読まれるので開始が2倍になる */
 const startOf = i => lines[i].start * page.kind;
 function lineAt(t) {
-  if (!synced || !audioUrl) return -1;
+  if (!synced || !page.audioName) return -1;
   let lo = 0, hi = lines.length;
   while (lo < hi) { const m = (lo + hi) >> 1; startOf(m) <= t + 0.05 ? lo = m + 1 : hi = m; }
   return lo - 1;
@@ -625,7 +680,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && ac
 /* ================= 音声の再生 ================= */
 /* 一時停止の区別
    画面のボタン              ：ここのpause()だけが起きる            → 止めるだけ
-   イヤホンのタップ、通知など ：ChromeがmediaSessionの'pause'を呼ぶ → 再生中の英文にチェックを付けて止める
+   イヤホンのタップ、通知など ：ChromeがmediaSessionの'pause'を呼ぶ → 割り当てがあればチェックを付けて止める
    イヤホンの接続解除、着信   ：Chromeが音声を直接止める（呼ばれない）→ 止まるだけ */
 let mode = 'stopped';   // playing：再生中  stopped：停止
 let silent = false, savedAt = 0;
@@ -650,9 +705,11 @@ function setAudio(blob, pos = 0, from = blob) {
   audioUrl = blob ? URL.createObjectURL(blob) : '';
   if (audioUrl) { audio.src = audioUrl; audio.currentTime = pos || 0; }
   else { audio.removeAttribute('src'); audio.load(); }
-  $('playBtn').disabled = seek.disabled = !audioUrl;
+  $('playBtn').disabled = !page.audioName;
+  seek.disabled = !audioUrl;
   setMode('stopped');
-  $('total').textContent = '0:00';
+  seek.max = page.dur || 1;
+  $('total').textContent = clock(page.dur || 0);
   drawTime();
   if ('mediaSession' in navigator && audioUrl) navigator.mediaSession.metadata = new MediaMetadata({ title: page.name, artist: document.title });
 }
@@ -665,15 +722,15 @@ function setMode(m) {
 function play() {
   if (audioUrl) audio.play().catch(e => { if (e.name !== 'AbortError') setMode('stopped'); });
 }
-/* イヤホンのタップによる一時停止。そのとき再生していた英文にチェックを付ける */
-function pauseByTap() {
+/* イヤホンのタップやメディアボタンによる一時停止。割り当てがあれば、再生していた英文にチェックを付ける */
+function pauseByTap(check) {
   if (audio.paused) return;
   const i = lineAt(audio.currentTime);
   cause = 'イヤホン';
   audio.pause();
   if (i < 0) return;
   setActive(i);
-  if (!page.checks.includes(i)) mark(i, true);
+  if (check && !page.checks.includes(i)) mark(i, true);
 }
 /* イヤホンや通知からの指示。ふつうは再生中に'pause'、停止中に'play'だけが届く。
    再生中に'play'が届いたときは、Chromeやイヤホンの側が状態を取り違えているので、一時停止として扱う。
@@ -681,8 +738,10 @@ function pauseByTap() {
 function fromEarphone(name) {
   const playing = !audio.paused, matched = playing === (name === 'pause');
   note(`イヤホン：${name === 'pause' ? '一時停止' : '再生'}の指示${matched ? '' : playing ? '（再生中）' : '（停止中）'}`);
+  const learned = listening;
+  if (learned) learn('media:toggle');   // 登録したときも再生と停止はそのまま働かせ、イヤホンの状態とずれないようにする
   if (!matched && (!playing || performance.now() - changedAt < 1000)) return;   // 後半は、再生の直後に重なって届いた指示
-  if (playing) return pauseByTap();
+  if (playing) return pauseByTap(!learned && key && key.id === 'media:toggle');
   cause = 'イヤホン';
   play();
 }
@@ -703,6 +762,7 @@ function savePosition() {
 }
 audio.addEventListener('play', () => {
   silent = false;
+  primed = true;
   changedAt = performance.now();
   if (cause !== 'イヤホン') note(cause ? cause + '：再生' : 'Chromeが再生を再開');
   cause = '';
@@ -719,13 +779,15 @@ audio.addEventListener('pause', () => {
   setMode('stopped');
 });
 
-$('playBtn').onclick = () => { cause = '画面'; audio.paused ? play() : audio.pause(); };
-if ('mediaSession' in navigator) {
-  const on = (name, fn) => { try { navigator.mediaSession.setActionHandler(name, fn); } catch {} };
-  on('play', () => fromEarphone('play'));
-  on('pause', () => fromEarphone('pause'));
-  on('seekto', d => { audio.currentTime = d.seekTime; follow(); });
-}
+$('playBtn').onclick = async () => {
+  if (audio.paused && !audioUrl && !await openAudio()) return;
+  cause = '画面';
+  audio.paused ? play() : audio.pause();
+};
+const onMedia = (name, fn) => { try { navigator.mediaSession.setActionHandler(name, fn); } catch {} };
+onMedia('play', () => fromEarphone('play'));
+onMedia('pause', () => fromEarphone('pause'));
+onMedia('seekto', d => { if (audioUrl) { audio.currentTime = d.seekTime; follow(); } });
 audio.addEventListener('seeked', () => { if (mode !== 'playing') savePosition(); tellPosition(); });
 audio.addEventListener('playing', tellPosition);
 document.addEventListener('visibilitychange', () => { if (document.hidden) savePosition(); });
@@ -738,11 +800,13 @@ function tellPosition() {
 audio.addEventListener('error', () => {
   if (!audioUrl) return;
   if (original) return setAudio(original, page.pos);   // 目次付きで再生できなければ元の音声を使う
-  setMode('stopped');
+  setAudio(null);   // 次に再生を押したとき、開き直す
   toast('この音声ファイルは再生できません');
 });
 audio.addEventListener('durationchange', () => {
+  if (!audioUrl) return;
   const d = isFinite(audio.duration) ? audio.duration : 0;
+  if (d && Math.abs(d - (page.dur || 0)) > 0.01) { page.dur = d; if (pages.includes(page)) savePage(page); }
   seek.max = d || 1;
   $('total').textContent = clock(d);
   drawTime();
@@ -753,7 +817,7 @@ function clock(s) {
   return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`;
 }
 function drawTime() {
-  const t = audio.currentTime || 0;
+  const t = nowTime();
   seek.value = t;
   seek.style.setProperty('--p', (t / seek.max * 100) + '%');
   const c = clock(t);
@@ -762,12 +826,97 @@ function drawTime() {
 }
 function follow() {
   drawTime();
-  setActive(lineAt(audio.currentTime));
+  setActive(lineAt(nowTime()));
   if (mode === 'playing' && performance.now() - savedAt > 5000) savePosition();   // 突然閉じられたときのため
 }
 function tick() { if (mode !== 'playing') return; follow(); requestAnimationFrame(tick); }
 audio.addEventListener('timeupdate', follow);   // 画面が消えている間はこちらで追う
 seek.oninput = () => { audio.currentTime = +seek.value; follow(); };
+
+/* ================= チェックのキー割り当て ================= */
+/* 割り当ては1つだけ。idは次のどちらか
+   'media:…' イヤホンのタップやメディアボタン。Chromeのメディア操作として届く。画面が消えていても届く
+   'key:…'   テンキーなどのキー。このページを画面に表示している間だけ届く */
+const MEDIA_LABEL = { 'media:toggle': '再生・停止', 'media:nexttrack': '次の曲', 'media:previoustrack': '前の曲' };
+const MEDIA_KEYS = { MediaPlayPause: 'media:toggle', MediaPlay: 'media:toggle', MediaPause: 'media:toggle', MediaTrackNext: 'media:nexttrack', MediaTrackPrevious: 'media:previoustrack' };
+const IGNORED = new Set(['Shift', 'Control', 'Alt', 'AltGraph', 'Meta', 'Fn', 'CapsLock', 'NumLock', 'ScrollLock', 'Process', 'Dead']);
+let key = { id: 'media:toggle', label: MEDIA_LABEL['media:toggle'] };   // nullなら割り当てなし
+let listening = false, listenTimer = 0, primed = false;
+
+function drawKey() {
+  $('keyBtn').textContent = listening ? '入力待ち' : key ? key.label : 'なし';
+  $('keyBtn').classList.toggle('wait', listening);
+  // 曲送りの指示は、必要なときだけ受け取る
+  ['nexttrack', 'previoustrack'].forEach(n => onMedia(n, listening || key && key.id === 'media:' + n ? () => {
+    note(`イヤホン：${MEDIA_LABEL['media:' + n]}の指示`);
+    listening ? learn('media:' + n) : checkNow();
+  } : null));
+}
+function setKey(k) {
+  key = k;
+  store.put([['settings', { id: 'key', value: k }]]).catch(saveFailed);
+}
+function listen(on) {
+  clearTimeout(listenTimer);
+  listening = on;
+  if (on) listenTimer = setTimeout(() => listen(false), 20000);
+  drawKey();
+}
+function learn(id, label = MEDIA_LABEL[id]) {
+  setKey({ id, label });
+  listen(false);
+  toast(`「${label}」をチェックに割り当てました`);
+}
+$('keyBtn').onclick = () => {
+  if (listening) { setKey(null); listen(false); return toast('チェックのキー割り当てを消しました'); }
+  listen(true);
+  toast('使いたいボタンやキーを1回押してください');
+  prime();
+};
+/* 一度も再生していないと、イヤホンの指示がこのページに届かない。1秒だけ無音を流して受け取れるようにする */
+function prime() {
+  if (primed) return;
+  primed = true;
+  const rate = 8000, n = rate * 20, v = new DataView(new ArrayBuffer(44 + n)), quiet = new Audio();
+  const put = (at, t) => [...t].forEach((c, i) => v.setUint8(at + i, c.charCodeAt(0)));
+  put(0, 'RIFF'); v.setUint32(4, 36 + n, true); put(8, 'WAVEfmt '); v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate, true);
+  v.setUint16(32, 1, true); v.setUint16(34, 8, true); put(36, 'data'); v.setUint32(40, n, true);
+  new Uint8Array(v.buffer, 44).fill(128);
+  quiet.src = URL.createObjectURL(new Blob([v], { type: 'audio/wav' }));
+  quiet.play().then(() => setTimeout(() => quiet.pause(), 1000), () => { primed = false; });
+}
+/* 灰色の英文（再生中、または止まっている位置の英文）にチェックを付ける。すでに付いていれば何もしない */
+function checkNow() {
+  const i = lineAt(nowTime());
+  if (i >= 0 && !page.checks.includes(i)) mark(i, true);
+}
+const keyId = e => 'key:' + (e.code || e.key);
+// テンキーは、NumLockの状態で変わる名前ではなく、キーに書かれた文字で示す
+const PAD = { Add: '+', Subtract: '-', Multiply: '*', Divide: '/', Decimal: '.', Equal: '=' };
+function keyLabel(e) {
+  const pad = (e.code || '').match(/^Numpad(.+)$/);
+  return pad ? PAD[pad[1]] || pad[1] : e.key === ' ' ? 'Space' : e.key && e.key !== 'Unidentified' ? e.key : e.code;
+}
+const skipKey = e => IGNORED.has(e.key) || !e.code && (!e.key || e.key === 'Unidentified') || e.isComposing || e.target.matches && e.target.matches('.edit');
+addEventListener('keydown', e => {
+  const media = MEDIA_KEYS[e.key];
+  if (media) {   // ふだんは何もしない。Chromeがメディア操作として渡し直す
+    if (listening) { e.preventDefault(); learn(media); }
+    return;
+  }
+  if (skipKey(e)) return;
+  if (listening) {
+    e.preventDefault(); e.stopPropagation();
+    if (!e.repeat) learn(keyId(e), keyLabel(e));
+  } else if (key && key.id === keyId(e)) {
+    e.preventDefault(); e.stopPropagation();
+    if (e.repeat) return;
+    note(`キー：${key.label}`);
+    checkNow();
+  }
+}, true);
+addEventListener('keyup', e => { if (key && key.id === keyId(e) && !skipKey(e)) { e.preventDefault(); e.stopPropagation(); } }, true);
 
 /* ================= ポップアップ ================= */
 let popup = null, opener = null, watcher = null;
@@ -796,6 +945,12 @@ $('helpBtn').onclick = () => {
   const r = $('phone').getBoundingClientRect();
   $('size').textContent = `画面サイズ ${Math.round(r.width)} × ${Math.round(r.height)}`;
   openPop('helpPop');
+  // 以前の版が複製した音声が残っていれば、容量を示す
+  store.all('audio').then(list => {
+    const old = list.filter(x => x.blob), mb = old.reduce((n, x) => n + x.blob.size, 0) / 1048576;
+    $('oldAudio').hidden = !old.length;
+    $('oldAudio').textContent = `以前の版が複製した音声 ${old.length}ページ分、${mb.toFixed(1)} MB。そのページの音声選択で選び直すと消えます。`;
+  }).catch(() => {});
 };
 $('pagesBtn').onclick = () => { renderList(); openPop('pagesPop'); };
 
@@ -807,7 +962,7 @@ function toast(text, action, fn) {
   b.onclick = () => { t.hidden = true; fn(); };
   t.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.hidden = true, action ? 7000 : 4000);
+  toastTimer = setTimeout(() => { t.hidden = true; b.onclick = null; }, action ? 7000 : 4000);   // 消したデータを手放す
 }
 
 /* ================= ページの一覧 ================= */
@@ -890,7 +1045,7 @@ async function crcOf(blob) {
   }
   return (c ^ -1) >>> 0;
 }
-/* files: [{path, blob}]。音声は圧縮しても小さくならないため、そのまま格納する */
+/* files: [{path, blob}]。圧縮せずに格納する */
 async function makeZip(files, show) {
   const d = new Date(), parts = [], list = [];
   const time = d.getHours() << 11 | d.getMinutes() << 5 | d.getSeconds() >> 1;
@@ -957,14 +1112,13 @@ $('exportBtn').onclick = () => busy($('exportBtn'), async show => {
     savePosition();
     const d = new Date(), two = n => String(n).padStart(2, '0');
     const name = `リスニングプレーヤー_${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}`;
-    const data = { app: DB_NAME, version: 1, exportedAt: d.toISOString(), current: pages.indexOf(page), pages: [] }, files = [];
+    const data = { app: DB_NAME, version: 2, exportedAt: d.toISOString(), current: pages.indexOf(page), key, pages: [] }, files = [];
     for (const [i, p] of pages.entries()) {
       const [a, s] = await Promise.all([store.get('audio', p.id), store.get('scripts', p.id)]);
       const folder = `${String(i + 1).padStart(3, '0')}_${shorten(safe(p.name), 40)}`;
-      const rec = { name: p.name, folder, createdAt: p.createdAt, kind: p.kind, checks: p.checks, pos: p.pos || 0, audio: null, script: null };
+      const rec = { name: p.name, folder, createdAt: p.createdAt, kind: p.kind, checks: p.checks, pos: p.pos || 0, dur: p.dur || 0, audio: null, script: null };
       if (a) {
-        rec.audio = { name: p.audioName, file: 'audio_' + shorten(safe(p.audioName), 60), type: a.blob.type };
-        files.push({ path: `${name}/${folder}/${rec.audio.file}`, blob: a.blob });
+        rec.audio = { name: p.audioName, size: a.blob ? a.blob.size : a.size };   // 音声は入れず、どのファイルかだけを残す
       }
       if (s) {
         rec.script = { name: p.scriptName, file: 'script_' + shorten(safe(p.scriptName), 60) };
@@ -985,8 +1139,9 @@ $('exportBtn').onclick = () => busy($('exportBtn'), async show => {
 
 /* 全ての中身を確認してから入れ替える。読み込めないときは今のデータを残す */
 $('importBtn').onclick = async () => {
-  const file = await chooseFile('zipInput', 'エクスポートしたZIP', { 'application/zip': ['.zip'] });
-  if (!file) return;
+  const picked = await chooseFile('zipInput', 'エクスポートしたZIP', { 'application/zip': ['.zip'] });
+  if (!picked) return;
+  const file = picked.file;
   busy($('importBtn'), async show => {
     try {
       const zip = await openZip(file);
@@ -996,16 +1151,22 @@ $('importBtn').onclick = async () => {
       const get = (folder, name, type) => { const f = zip.get(base + folder + '/' + name); if (!f) throw new Error('lost'); return f(type); };
       const data = JSON.parse(await (await zip.get(found[0])()).text());
       if (data.app !== DB_NAME || !Array.isArray(data.pages)) throw new Error('none');
+      // 今のページで使っている音声と同じファイルなら、その参照を引き継ぐ
+      const known = await Promise.all(pages.map(async p => ({ name: p.audioName, rec: await store.get('audio', p.id) })));
       const list = [], items = [];
+      let missing = 0;
       for (const [i, r] of data.pages.entries()) {
         show(`${i + 1} / ${data.pages.length}`);
         const p = {
           id: newId(), name: String(r.name), createdAt: +r.createdAt || Date.now(), kind: r.kind === 1 ? 1 : 2,
-          checks: (r.checks || []).filter(Number.isInteger), pos: +r.pos || 0, audioName: '', scriptName: ''
+          checks: (r.checks || []).filter(Number.isInteger), pos: +r.pos || 0, dur: +r.dur || 0, audioName: '', scriptName: ''
         };
         if (r.audio) {
           p.audioName = String(r.audio.name);
-          items.push(['audio', { id: p.id, blob: await get(r.folder, r.audio.file, r.audio.type) }]);
+          const hit = known.find(k => k.rec && (k.rec.handle || k.rec.blob) && k.name === p.audioName
+            && (r.audio.size === undefined || r.audio.size === (k.rec.blob ? k.rec.blob.size : k.rec.size)));
+          if (!hit) missing++;
+          items.push(['audio', { ...(hit ? hit.rec : { name: p.audioName, size: r.audio.size }), id: p.id }]);
         }
         if (r.script) {
           p.scriptName = String(r.script.name);
@@ -1014,15 +1175,19 @@ $('importBtn').onclick = async () => {
         list.push(p);
         items.push(['pages', p]);
       }
+      const nextKey = data.key === undefined ? key : data.key && data.key.id ? { id: String(data.key.id), label: String(data.key.label) } : null;
+      items.push(['settings', { id: 'key', value: nextKey }]);
       silentPause();
       await store.replace(items);
+      key = nextKey;
+      listen(false);
       keepData();
       page = null;
       pages = list;
       $('toast').hidden = true;
       if (pages.length) await openPage(pages[data.current] || pages[0]); else await createPage();
       closePop();
-      toast(`${list.length}ページをインポートしました`);
+      toast(`${list.length}ページをインポートしました` + (missing ? `。${missing}ページは音声選択で音声を選び直してください` : ''));
     } catch (err) {
       console.error(err);
       toast(err.message === 'none' || err instanceof SyntaxError ? 'エクスポートしたZIPファイルを選んでください'
@@ -1036,7 +1201,9 @@ $('importBtn').onclick = async () => {
 (async () => {
   store = await openStore();
   pages = (await store.all('pages')).sort((a, b) => b.createdAt - a.createdAt);
-  const cur = await store.get('settings', 'current');
+  const cur = await store.get('settings', 'current'), saved = await store.get('settings', 'key');
+  if (saved) key = saved.value;
+  drawKey();
   if (pages.length) await openPage(pages.find(p => cur && p.id === cur.value) || pages[0]);
   else await createPage();
   if (store.temporary) toast('この画面では保存できません。Chromeの通常のタブで開いてください');

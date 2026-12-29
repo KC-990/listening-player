@@ -120,6 +120,7 @@ h1{flex:1;margin:0;font-size:17px;font-weight:700;line-height:1.2}
 .help dl{margin:0}
 .help dt{margin-top:12px;font-weight:700}
 .help dd{margin:2px 0 0}
+.help .log{margin:2px 0 0;padding:0;list-style:none;font-variant-numeric:tabular-nums}
 .help .size{margin:16px 0 0;color:#4a6475;font-variant-numeric:tabular-nums}
 
 .toast{position:absolute;z-index:20;left:8px;right:8px;bottom:8px;display:flex;align-items:center;gap:10px;min-height:46px;padding:6px 6px 6px 14px;border-radius:6px;background:var(--ink);color:#fff}
@@ -216,7 +217,10 @@ h1{flex:1;margin:0;font-size:17px;font-weight:700;line-height:1.2}
           <dd>最後の位置をページごとに覚えます。ブラウザを閉じても、次はその位置から再生します。</dd>
           <dt>データの保存先</dt>
           <dd>この端末のブラウザの中だけに保存します。このURLを他の人が開いても、中身は見えません。Chromeで閲覧データの「Cookieとサイトデータ」を削除すると、ここのデータも消えます。</dd>
+          <dt>操作の記録</dt>
+          <dd>新しい順です。イヤホンをタップしても「イヤホン」の行が増えないときは、タップの指示がこのページまで届いていません。</dd>
         </dl>
+        <ul class="log" id="log"></ul>
         <p class="size" id="size"></p>
       </div>
     </div>
@@ -567,6 +571,7 @@ function tapLine(i) {
   if (!synced || !audioUrl) return;
   audio.currentTime = startOf(i);
   setActive(i, true, true);
+  if (audio.paused) cause = '画面';
   play();
 }
 $('kind').onchange = e => {
@@ -624,6 +629,19 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && ac
    イヤホンの接続解除、着信   ：Chromeが音声を直接止める（呼ばれない）→ 止まるだけ */
 let mode = 'stopped';   // playing：再生中  stopped：停止
 let silent = false, savedAt = 0;
+let cause = '';          // 再生や停止を起こした操作。空のまま止まったら、接続解除や着信
+let changedAt = -1e9;    // 再生と停止が最後に切り替わった時刻
+
+/* イヤホンが効かないときに原因を調べるための記録。この画面を開いている間だけ残す */
+const records = [];
+function note(text) {
+  records.unshift(new Date().toLocaleTimeString('ja-JP', { hour12: false }) + '　' + text);
+  records.length = Math.min(records.length, 30);
+  drawLog();
+}
+function drawLog() {
+  $('log').replaceChildren(...records.map(t => { const li = document.createElement('li'); li.textContent = t; return li; }));
+}
 
 let original = null;   // playable()で目次を付けたときの、元の音声
 function setAudio(blob, pos = 0, from = blob) {
@@ -651,10 +669,22 @@ function play() {
 function pauseByTap() {
   if (audio.paused) return;
   const i = lineAt(audio.currentTime);
+  cause = 'イヤホン';
   audio.pause();
   if (i < 0) return;
   setActive(i);
   if (!page.checks.includes(i)) mark(i, true);
+}
+/* イヤホンや通知からの指示。ふつうは再生中に'pause'、停止中に'play'だけが届く。
+   再生中に'play'が届いたときは、Chromeやイヤホンの側が状態を取り違えているので、一時停止として扱う。
+   停止中に'pause'が届いても再生はしない（イヤホンを片付けるときに音が出るのを防ぐ） */
+function fromEarphone(name) {
+  const playing = !audio.paused, matched = playing === (name === 'pause');
+  note(`イヤホン：${name === 'pause' ? '一時停止' : '再生'}の指示${matched ? '' : playing ? '（再生中）' : '（停止中）'}`);
+  if (!matched && (!playing || performance.now() - changedAt < 1000)) return;   // 後半は、再生の直後に重なって届いた指示
+  if (playing) return pauseByTap();
+  cause = 'イヤホン';
+  play();
 }
 // ページの切り替えなどで止めるとき
 function silentPause() {
@@ -673,20 +703,27 @@ function savePosition() {
 }
 audio.addEventListener('play', () => {
   silent = false;
+  changedAt = performance.now();
+  if (cause !== 'イヤホン') note(cause ? cause + '：再生' : 'Chromeが再生を再開');
+  cause = '';
   setMode('playing');
   requestAnimationFrame(tick);
 });
 audio.addEventListener('pause', () => {
+  changedAt = performance.now();
   if (silent) { silent = false; return; }
+  if (audio.ended) note('最後まで再生');
+  else if (cause !== 'イヤホン') note(cause ? cause + '：一時停止' : '接続解除や着信などで停止');
+  cause = '';
   savePosition();
   setMode('stopped');
 });
 
-$('playBtn').onclick = () => audio.paused ? play() : audio.pause();
+$('playBtn').onclick = () => { cause = '画面'; audio.paused ? play() : audio.pause(); };
 if ('mediaSession' in navigator) {
   const on = (name, fn) => { try { navigator.mediaSession.setActionHandler(name, fn); } catch {} };
-  on('play', play);
-  on('pause', pauseByTap);
+  on('play', () => fromEarphone('play'));
+  on('pause', () => fromEarphone('pause'));
   on('seekto', d => { audio.currentTime = d.seekTime; follow(); });
 }
 audio.addEventListener('seeked', () => { if (mode !== 'playing') savePosition(); tellPosition(); });

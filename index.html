@@ -757,7 +757,7 @@ function toggleFromMediaKey() {
   if (!audioUrl) return;
   cause = 'イヤホン';
   if (audio.paused) play();
-  else audio.pause();
+  else { checkNow(); audio.pause(); }
 }
 // ページの切り替えなどで止めるとき
 function silentPause() {
@@ -789,13 +789,14 @@ audio.addEventListener('pause', () => {
   cause = '';
   savePosition();
   setMode('stopped');
-  if (intentional && !audio.ended) checkNow();
+  // チェックと効果音は操作時点で実行済み。非同期pauseイベントでは重複させない。
 });
 
 $('playBtn').onclick = async () => {
   if (audio.paused && !audioUrl && !await openAudio()) return;
   cause = '画面';
-  audio.paused ? play() : audio.pause();
+  if (audio.paused) play();
+  else { checkNow(); audio.pause(); }
 };
 audio.addEventListener('seeked', () => { if (mode !== 'playing') savePosition(); tellPosition(); });
 audio.addEventListener('playing', tellPosition);
@@ -851,8 +852,9 @@ seek.oninput = () => { audio.currentTime = +seek.value; follow(); };
 /* 一時停止した位置の英文をチェックし、Web Audioで効果音を鳴らす */
 function checkNow() {
   const i = lineAt(nowTime());
-  if (i < 0) return;
+  if (i < 0) { note('チェック対象なし：時刻付きsrtと音声の対応を確認'); ring(); return; }
   if (!page.checks.includes(i)) mark(i, true);
+  note('チェック対象：' + (i + 1) + '行目');
   ring();
 }
 
@@ -894,23 +896,24 @@ function drawSounds() {
 }
 /* リストの次の音を1つ鳴らし、順番を1つ進める */
 async function ring() {
-  if (!sounds.length) return;
+  if (!sounds.length) { note('効果音：音選択が未設定'); return; }
   const at = nextIndex(), turn = ++ringNo, tone = toneOf(sounds[at]);
   soundAt = sounds[(at + 1) % sounds.length].id;
   store.put([['settings', { id: 'soundAt', value: soundAt }]]).catch(saveFailed);
   drawSounds();
   try {
-    const buffer = await tone;
     speaker = speaker || new AudioContext();
-    await speaker.resume();   // 直前に休ませた場合も、確実に鳴らせる状態に戻してから始める
+    const resume = speaker.resume();
+    const buffer = await tone;
+    await resume;   // 直前に休ませた場合も、確実に鳴らせる状態に戻してから始める
     if (turn !== ringNo) return;   // 待っている間に、もう次の操作があった
     if (ringing) { ringing.onended = null; ringing.stop(); }
     const now = ringing = speaker.createBufferSource();
     now.buffer = buffer;
     now.connect(speaker.destination);
-    now.onended = () => { if (ringing === now) { ringing = null; speaker.suspend(); } };   // 鳴らし終えたら電池を使わない
+    now.onended = () => { if (ringing === now) ringing = null; };   // 鳴らし終えたら電池を使わない
     now.start();
-  } catch (e) { console.warn(e); }
+  } catch (e) { console.warn(e); note('効果音：再生できませんでした ' + (e.name || '')); }
 }
 $('soundBtn').onclick = () => { openPop('soundPop'); drawSounds(); };
 $('soundAddBtn').onclick = async () => {

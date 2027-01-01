@@ -221,7 +221,7 @@ h1{flex:1;margin:0;font-size:17px;font-weight:700;line-height:1.2}
           <dd>srtかtxtを選びます。srtは音声に合わせて英文が動き、txtは英文の表示だけです。scriptを選び直すと、そのページのチェックは消えます。</dd>
           <dt>一括削除</dt>
           <dd>表示中のページのチェックを全て外します。</dd>
-          <dt>イヤホン操作</dt><dd>MediaPlayPauseキーの指示で音声を再生・一時停止します。一時停止すると、該当する英文にチェックを付け、音選択の効果音を鳴らします。</dd>
+          <dt>イヤホン操作</dt><dd>MediaPlayPauseキーとMedia Session APIの両方に対応します。再生・一時停止を切り替え、一時停止時に英文チェックと効果音を実行します。</dd>
           <dt>音選択</dt>
           <dd>チェックを付けるときに鳴らす短い音を、追加ボタンで選びます。複数のファイルを一度に選べます。リストは名前の昇順です。全ページに共通です。</dd>
           <dd>一時停止するたびに、リストの上から1つずつ順番に鳴らし、最後の次は最初に戻ります。水色の行が、次に鳴る音です。ページを開き直しても、続きから鳴らします。</dd>
@@ -229,7 +229,7 @@ h1{flex:1;margin:0;font-size:17px;font-weight:700;line-height:1.2}
           <dd>その英文から再生し、チェックを付けます。再生中の英文は、背景を灰色にし、左端に線を付けて中央に表示します。</dd>
           <dt>チェックボックスをタップ</dt>
           <dd>チェックを付けたり外したりします。再生位置は変わりません。</dd>
-          <dt>一時停止</dt><dd>画面のボタン、またはイヤホンの再生・一時停止操作で止めます。一時停止時に英文へチェックを付け、効果音を別処理で鳴らします。接続解除や着信による停止は対象外です。</dd>
+          <dt>一時停止</dt><dd>画面またはイヤホンの操作で止めます。一時停止時には英文をチェックし、効果音を鳴らします。接続解除や着信による停止は対象外です。</dd>
           <dt>続きから再生</dt>
           <dd>最後の位置をページごとに覚えます。ブラウザを閉じても、次はその位置から再生します。</dd>
           <dt>データの保存先</dt>
@@ -237,7 +237,7 @@ h1{flex:1;margin:0;font-size:17px;font-weight:700;line-height:1.2}
           <dt>操作の記録</dt>
           <dd>新しい順です。イヤホンをタップしても「イヤホン」の行が増えないときは、タップの指示がこのページまで届いていません。</dd>
         </dl>
-        <dt>入力診断</dt><dd>画面消灯後にイヤホンを押し、helpを開いてください。MediaPlayPauseのkeydownとkeyup、フォーカス移動などを記録します。記録はこのタブ内のみです。</dd><ul class="log" id="diagnostics"></ul><dt>操作の記録</dt><ul class="log" id="log"></ul>
+        <dt>入力診断</dt><dd>MediaPlayPauseとMedia Sessionの指示、画面状態を記録します。</dd><ul class="log" id="diagnostics"></ul><dt>操作の記録</dt><ul class="log" id="log"></ul>
         <p class="size" id="usage"></p>
         <p class="size" id="size"></p>
       </div>
@@ -693,7 +693,7 @@ new ResizeObserver(() => { if (active >= 0) center(active, false); }).observe(sc
 document.addEventListener('visibilitychange', () => { if (!document.hidden && active >= 0) center(active, false); });
 
 /* ================= 音声の再生 ================= */
-/* 画面またはMediaPlayPause操作による一時停止だけチェックと効果音を実行 */
+/* 画面またはイヤホン操作による一時停止だけチェックと効果音を実行 */
 let mode = 'stopped';   // playing：再生中  stopped：停止
 let silent = false, savedAt = 0;
 let cause = '';          // 再生や停止を起こした操作。空のまま止まったら、接続解除や着信
@@ -717,16 +717,8 @@ function diagnose(text) {
     const li = document.createElement('li'); li.textContent = t; return li;
   }));
 }
-function targetName(el) { return el && (el.id || el.getAttribute?.('aria-label') || el.tagName) || '不明'; }
-addEventListener('keydown', e => {
-  if (/^(Media|Audio|Volume)/.test(e.key || '') || e.code === 'MediaPlayPause')
-    diagnose('keydown：' + e.key + ' / code=' + e.code + ' / 対象=' + targetName(e.target));
-}, true);
-addEventListener('keyup', e => {
-  if (/^(Media|Audio|Volume)/.test(e.key || '') || e.code === 'MediaPlayPause')
-    diagnose('keyup：' + e.key + ' / 対象=' + targetName(e.target));
-}, true);
-addEventListener('focusin', e => diagnose('フォーカス：' + targetName(e.target)), true);
+addEventListener('keydown', e => { if (e.key === 'MediaPlayPause' || e.code === 'MediaPlayPause') diagnose('keydown：MediaPlayPause'); }, true);
+addEventListener('keyup', e => { if (e.key === 'MediaPlayPause' || e.code === 'MediaPlayPause') diagnose('keyup：MediaPlayPause'); }, true);
 document.addEventListener('visibilitychange', () => diagnose('画面：' + (document.hidden ? '非表示' : '表示')));
 
 let original = null;   // playable()で目次を付けたときの、元の音声
@@ -742,22 +734,46 @@ function setAudio(blob, pos = 0, from = blob) {
   seek.max = page.dur || 1;
   $('total').textContent = clock(page.dur || 0);
   drawTime();
+  registerMediaSession();
 }
 function setMode(m) {
   mode = m;
   player.dataset.mode = m;
   $('playBtn').setAttribute('aria-label', m === 'playing' ? '一時停止' : '再生');
+  if ('mediaSession' in navigator) navigator.mediaSession.playbackState = m === 'playing' ? 'playing' : 'paused';
 }
 function play() {
   if (audioUrl) audio.play().catch(e => { if (e.name !== 'AbortError') setMode('stopped'); });
 }
-/* MediaPlayPauseはkeydownで直接処理する。Media Session APIは使わない。 */
-function toggleFromMediaKey() {
-  note('キー：MediaPlayPause');
+/* 入力経路を統合する。連続する同一操作は重複させない。 */
+let lastMediaAction = 0, lastMediaKind = '';
+function mediaCommand(kind, origin) {
+  const t = performance.now();
+  // 同じボタンのkeydownとMedia Sessionコールバックが続いた場合の二重操作を防ぐ。
+  if (t - lastMediaAction < 350 && (origin === 'session' || lastMediaKind === 'session')) return;
+  lastMediaAction = t; lastMediaKind = origin;
+  note(origin + '：' + kind); diagnose(origin + '：' + kind);
   if (!audioUrl) return;
-  cause = 'イヤホン';
-  if (audio.paused) play();
-  else { checkNow(); audio.pause(); }
+  if (kind === 'toggle') kind = audio.paused ? 'play' : 'pause';
+  if (kind === 'pause' && !audio.paused) {
+    cause = 'イヤホン';
+    checkNow();  // 一時停止の指示を受けた瞬間に実行する
+    audio.pause();
+  } else if (kind === 'play' && audio.paused) {
+    cause = 'イヤホン'; play();
+  }
+}
+function registerMediaSession() {
+  if (!('mediaSession' in navigator)) return;
+  try {
+    navigator.mediaSession.setActionHandler('play', () => mediaCommand('play', 'session'));
+    navigator.mediaSession.setActionHandler('pause', () => mediaCommand('pause', 'session'));
+    navigator.mediaSession.setActionHandler('seekto', d => {
+      if (audioUrl && Number.isFinite(d.seekTime)) { audio.currentTime = d.seekTime; follow(); }
+    });
+    if (audioUrl && page) navigator.mediaSession.metadata = new MediaMetadata({ title: page.name, artist: document.title });
+    navigator.mediaSession.playbackState = audio.paused ? 'paused' : 'playing';
+  } catch (e) { console.warn('Media Session', e); }
 }
 // ページの切り替えなどで止めるとき
 function silentPause() {
@@ -783,13 +799,11 @@ audio.addEventListener('play', () => {
 });
 audio.addEventListener('pause', () => {
   if (silent) { silent = false; cause = ''; return; }
-  const intentional = cause === '画面' || cause === 'イヤホン';
   if (audio.ended) note('最後まで再生');
   else if (cause !== 'イヤホン') note(cause ? cause + '：一時停止' : '接続解除や着信などで停止');
   cause = '';
-  savePosition();
-  setMode('stopped');
-  // チェックと効果音は操作時点で実行済み。非同期pauseイベントでは重複させない。
+  savePosition(); setMode('stopped');
+  // 操作に伴うチェックはpauseイベントを待たずに実行済み。
 });
 
 $('playBtn').onclick = async () => {
@@ -800,9 +814,14 @@ $('playBtn').onclick = async () => {
 };
 audio.addEventListener('seeked', () => { if (mode !== 'playing') savePosition(); tellPosition(); });
 audio.addEventListener('playing', tellPosition);
-document.addEventListener('visibilitychange', () => { if (document.hidden) savePosition(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) savePosition(); else registerMediaSession(); });
+addEventListener('pageshow', registerMediaSession);
 addEventListener('pagehide', savePosition);
-function tellPosition() {}
+// ロック画面に再生位置を伝える
+function tellPosition() {
+  if (!('mediaSession' in navigator) || !(audio.duration > 0) || !isFinite(audio.duration)) return;
+  navigator.mediaSession.setPositionState({ duration: audio.duration, playbackRate: 1, position: Math.min(audio.currentTime, audio.duration) });
+}
 audio.addEventListener('error', () => {
   if (!audioUrl) return;
   if (original) return setAudio(original, page.pos);   // 目次付きで再生できなければ元の音声を使う
@@ -849,12 +868,12 @@ audio.addEventListener('timeupdate', () => { if (mode !== 'playing' || document.
 seek.oninput = () => { audio.currentTime = +seek.value; follow(); };
 
 /* ================= 一時停止時のチェックと効果音 ================= */
-/* 一時停止した位置の英文をチェックし、Web Audioで効果音を鳴らす */
+/* 一時停止時のチェックと効果音 */
 function checkNow() {
   const i = lineAt(nowTime());
-  if (i < 0) { note('チェック対象なし：時刻付きsrtと音声の対応を確認'); ring(); return; }
+  if (i < 0) { note('チェック対象なし：srt時刻を確認'); ring(); return; }
   if (!page.checks.includes(i)) mark(i, true);
-  note('チェック対象：' + (i + 1) + '行目');
+  note('チェック：' + (i + 1) + '行目');
   ring();
 }
 
@@ -896,7 +915,7 @@ function drawSounds() {
 }
 /* リストの次の音を1つ鳴らし、順番を1つ進める */
 async function ring() {
-  if (!sounds.length) { note('効果音：音選択が未設定'); return; }
+  if (!sounds.length) { note('効果音未選択'); return; }
   const at = nextIndex(), turn = ++ringNo, tone = toneOf(sounds[at]);
   soundAt = sounds[(at + 1) % sounds.length].id;
   store.put([['settings', { id: 'soundAt', value: soundAt }]]).catch(saveFailed);
@@ -913,7 +932,7 @@ async function ring() {
     now.connect(speaker.destination);
     now.onended = () => { if (ringing === now) ringing = null; };   // 鳴らし終えたら電池を使わない
     now.start();
-  } catch (e) { console.warn(e); note('効果音：再生できませんでした ' + (e.name || '')); }
+  } catch (e) { console.warn(e); note('効果音エラー：' + e.name); }
 }
 $('soundBtn').onclick = () => { openPop('soundPop'); drawSounds(); };
 $('soundAddBtn').onclick = async () => {
@@ -957,18 +976,13 @@ async function dropSound(x) {
   });
 }
 
-// イヤホンから実際に届いたMediaPlayPauseを直接受け取る。
-// keydownの連続発火を無視し、keyupでは再実行しない。
 addEventListener('keydown', e => {
   if (e.key !== 'MediaPlayPause' && e.code !== 'MediaPlayPause') return;
-  e.preventDefault();
-  e.stopPropagation();
-  if (!e.repeat) toggleFromMediaKey();
+  e.preventDefault(); e.stopPropagation();
+  if (!e.repeat) mediaCommand('toggle', 'keydown');
 }, true);
 addEventListener('keyup', e => {
-  if (e.key === 'MediaPlayPause' || e.code === 'MediaPlayPause') {
-    e.preventDefault(); e.stopPropagation();
-  }
+  if (e.key === 'MediaPlayPause' || e.code === 'MediaPlayPause') { e.preventDefault(); e.stopPropagation(); }
 }, true);
 
 /* ================= ポップアップ ================= */

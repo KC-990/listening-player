@@ -160,8 +160,6 @@ h1{flex:1;margin:0;font-size:17px;font-weight:700;line-height:1.2}
       <div class="row marks">
         <span id="markLabel">チェック</span>
         <button class="btn" id="clearBtn" type="button" aria-labelledby="markLabel clearBtn">一括削除</button>
-        <span id="keyLabel">キー割り当て</span>
-        <button class="key" id="keyBtn" type="button" aria-labelledby="keyLabel keyBtn"></button>
         <button class="btn" id="soundBtn" type="button">音選択</button>
         <span id="soundState"></span>
       </div>
@@ -223,26 +221,23 @@ h1{flex:1;margin:0;font-size:17px;font-weight:700;line-height:1.2}
           <dd>srtかtxtを選びます。srtは音声に合わせて英文が動き、txtは英文の表示だけです。scriptを選び直すと、そのページのチェックは消えます。</dd>
           <dt>一括削除</dt>
           <dd>表示中のページのチェックを全て外します。</dd>
-          <dt>キー割り当て</dt>
-          <dd>右の欄を押してから、使いたいボタンやキーを1回押すと登録します。反応しないときは、もう1回押してください。登録できるのは1つだけで、全ページに共通です。欄を2回続けて押すと、割り当てを消します。</dd>
-          <dd>登録した操作をするたびに、灰色の英文にチェックを付け、音選択のリストの音を1つ鳴らします。</dd>
-          <dd>「再生・停止」は、イヤホンのタップやメディアボタンです。再生中に押すと、音声を止めて、チェックと音を付けます。もう一度押すと、続きから再生します。</dd>
-          <dd>「次の曲」「前の曲」やテンキーなどのキーは、音声を止めずに、チェックと音を付けます。テンキーなどのキーは、このページを画面に表示している間だけ使えます。</dd>
+          <dt>再生・一時停止</dt>
+          <dd>画面の再生ボタン、イヤホンのメディアボタン、通知などの再生・一時停止指示で音声を操作します。一時停止時には該当する英文にチェックを付け、音選択の音を別処理で鳴らします。AndroidやChromeから指示が届かない場合は動作しません。</dd>
           <dt>音選択</dt>
           <dd>チェックを付けるときに鳴らす短い音を、追加ボタンで選びます。複数のファイルを一度に選べます。リストは名前の昇順です。全ページに共通です。</dd>
-          <dd>登録した操作をするたびに、リストの上から1つずつ順番に鳴らし、最後の次は最初に戻ります。水色の行が、次に鳴る音です。ページを開き直しても、続きから鳴らします。</dd>
+          <dd>一時停止するたびに、リストの上から1つずつ順番に鳴らし、最後の次は最初に戻ります。水色の行が、次に鳴る音です。ページを開き直しても、続きから鳴らします。</dd>
           <dt>英文をタップ</dt>
           <dd>その英文から再生し、チェックを付けます。再生中の英文は、背景を灰色にし、左端に線を付けて中央に表示します。</dd>
           <dt>チェックボックスをタップ</dt>
           <dd>チェックを付けたり外したりします。再生位置は変わりません。</dd>
           <dt>一時停止</dt>
-          <dd>画面のボタンでもイヤホンのタップでも止まります。もう一度押すと、続きから再生します。イヤホンの接続が切れたときも止まります。ロック画面や通知のボタンは、イヤホンのタップと同じ動きです。</dd>
+          <dd>画面のボタン、イヤホンのメディア操作で一時停止します。停止時に該当する英文へチェックを付け、音選択の音を鳴らします。接続解除や着信などによる自動停止ではチェックを付けません。</dd>
           <dt>続きから再生</dt>
           <dd>最後の位置をページごとに覚えます。ブラウザを閉じても、次はその位置から再生します。</dd>
           <dt>データの保存先</dt>
           <dd>この端末のブラウザの中だけに保存します。このURLを他の人が開いても、中身は見えません。Chromeで閲覧データの「Cookieとサイトデータ」を削除すると、ここのデータも消えます。</dd>
           <dt>操作の記録</dt>
-          <dd>新しい順です。イヤホンをタップしても「イヤホン」の行が増えないときは、タップの指示がこのページまで届いていません。届いて動いたときは、「指示」の行に続いて「しました」の行が増えます。</dd>
+          <dd>新しい順です。イヤホンをタップしても「イヤホン」の行が増えないときは、タップの指示がこのページまで届いていません。</dd>
         </dl>
         <ul class="log" id="log"></ul>
         <p class="size" id="usage"></p>
@@ -700,14 +695,11 @@ new ResizeObserver(() => { if (active >= 0) center(active, false); }).observe(sc
 document.addEventListener('visibilitychange', () => { if (!document.hidden && active >= 0) center(active, false); });
 
 /* ================= 音声の再生 ================= */
-/* 一時停止の区別
-   画面のボタン              ：ここのpause()だけが起きる            → 止めるだけ
-   イヤホンのタップ、通知など ：ChromeがmediaSessionの'pause'を呼ぶ → 必ず止める。割り当てがあれば、続けてチェックと音
-   イヤホンの接続解除、着信   ：Chromeが音声を直接止める（呼ばれない）→ 止まるだけ */
+/* 画面・メディア操作による一時停止だけチェックと効果音を実行する。 */
 let mode = 'stopped';   // playing：再生中  stopped：停止
 let silent = false, savedAt = 0;
 let cause = '';          // 再生や停止を起こした操作。空のまま止まったら、接続解除や着信
-let changedAt = -1e9;    // 再生と停止が最後に切り替わった時刻
+
 
 /* イヤホンが効かないときに原因を調べるための記録。この画面を開いている間だけ残す */
 const records = [];
@@ -742,25 +734,17 @@ function setMode(m) {
   if ('mediaSession' in navigator) navigator.mediaSession.playbackState = m === 'playing' ? 'playing' : 'paused';
 }
 function play() {
-  if (audioUrl) audio.play().catch(e => { cause = ''; if (e.name !== 'AbortError') setMode('stopped'); });
+  if (audioUrl) audio.play().catch(e => { if (e.name !== 'AbortError') setMode('stopped'); });
 }
-/* イヤホンや通知からの指示。ふつうは再生中に'pause'、停止中に'play'だけが届く。
-   再生中に'play'が届いたときは、Chromeやイヤホンの側が状態を取り違えているので、'pause'と同じに扱う。
-   停止中に'pause'が届いても再生はしない（イヤホンを片付けるときに音が出るのを防ぐ） */
+/* メディア指示は再生と停止を直接実行する。再生中の重複playは無視する。 */
 function fromEarphone(name) {
-  const playing = !audio.paused, matched = playing === (name === 'pause');
-  note(`イヤホン：${name === 'pause' ? '一時停止' : '再生'}の指示${matched ? '' : playing ? '（再生中）' : '（停止中）'}`);
-  const learned = listening;
-  if (learned) learn('media:toggle');
-  if (!matched && (!playing || performance.now() - changedAt < 1000)) return;   // 後半は、再生の直後に重なって届いた指示
-  // 1. 再生と停止の切り替え。キー割り当てに関係なく、必ず先に行う
-  const i = lineAt(nowTime());
-  cause = 'イヤホン';
-  if (!playing) return play();
-  audio.pause();
-  setActive(i);
-  // 2. 止めたときだけ、割り当てがあればチェックと音（登録のために押した1回は除く）
-  if (!learned && key && key.id === 'media:toggle') checkNow(i);
+  note(`イヤホン・メディア：${name === 'pause' ? '一時停止' : '再生'}の指示`);
+  if (name === 'pause') {
+    if (!audio.paused) { cause = 'イヤホン'; audio.pause(); }
+  } else if (audio.paused && audioUrl) {
+    cause = 'イヤホン';
+    play();
+  }
 }
 // ページの切り替えなどで止めるとき
 function silentPause() {
@@ -779,21 +763,20 @@ function savePosition() {
 }
 audio.addEventListener('play', () => {
   silent = false;
-  primed = true;
-  changedAt = performance.now();
-  note(cause ? cause + '：再生しました' : 'Chromeが再生を再開');
+  if (cause !== 'イヤホン') note(cause ? cause + '：再生' : 'Chromeが再生を再開');
   cause = '';
   setMode('playing');
   tick();
 });
 audio.addEventListener('pause', () => {
-  changedAt = performance.now();
-  if (silent) { silent = false; return; }
+  if (silent) { silent = false; cause = ''; return; }
+  const intentional = cause === '画面' || cause === 'イヤホン';
   if (audio.ended) note('最後まで再生');
-  else note(cause ? cause + '：一時停止しました' : '接続解除や着信などで停止');
+  else if (cause !== 'イヤホン') note(cause ? cause + '：一時停止' : '接続解除や着信などで停止');
   cause = '';
   savePosition();
   setMode('stopped');
+  if (intentional && !audio.ended) checkNow();
 });
 
 $('playBtn').onclick = async () => {
@@ -801,7 +784,7 @@ $('playBtn').onclick = async () => {
   cause = '画面';
   audio.paused ? play() : audio.pause();
 };
-const onMedia = (name, fn) => { try { navigator.mediaSession.setActionHandler(name, fn); } catch {} };
+const onMedia = (name, fn) => { try { navigator.mediaSession?.setActionHandler(name, fn); } catch {} };
 onMedia('play', () => fromEarphone('play'));
 onMedia('pause', () => fromEarphone('pause'));
 onMedia('seekto', d => { if (audioUrl) { audio.currentTime = d.seekTime; follow(); } });
@@ -859,62 +842,10 @@ document.addEventListener('visibilitychange', tick);
 audio.addEventListener('timeupdate', () => { if (mode !== 'playing' || document.hidden) follow(); });
 seek.oninput = () => { audio.currentTime = +seek.value; follow(); };
 
-/* ================= チェックのキー割り当てと、重ねて鳴らす音（全ページに共通） ================= */
-/* 割り当ては1つだけ。idは次のどちらか
-   'media:…' イヤホンのタップやメディアボタン。Chromeのメディア操作として届く。画面が消えていても届く
-   'key:…'   テンキーなどのキー。このページを画面に表示している間だけ届く */
-const MEDIA_LABEL = { 'media:toggle': '再生・停止', 'media:nexttrack': '次の曲', 'media:previoustrack': '前の曲' };
-const MEDIA_KEYS = { MediaPlayPause: 'media:toggle', MediaPlay: 'media:toggle', MediaPause: 'media:toggle', MediaTrackNext: 'media:nexttrack', MediaTrackPrevious: 'media:previoustrack' };
-const IGNORED = new Set(['Shift', 'Control', 'Alt', 'AltGraph', 'Meta', 'Fn', 'CapsLock', 'NumLock', 'ScrollLock', 'Process', 'Dead']);
-let key = { id: 'media:toggle', label: MEDIA_LABEL['media:toggle'] };   // nullなら割り当てなし
-let listening = false, listenTimer = 0, primed = false;
-
-function drawKey() {
-  $('keyBtn').textContent = listening ? '入力待ち' : key ? key.label : 'なし';
-  $('keyBtn').classList.toggle('wait', listening);
-  // 曲送りの指示は、必要なときだけ受け取る
-  ['nexttrack', 'previoustrack'].forEach(n => onMedia(n, listening || key && key.id === 'media:' + n ? () => {
-    note(`イヤホン：${MEDIA_LABEL['media:' + n]}の指示`);
-    listening ? learn('media:' + n) : checkNow();
-  } : null));
-}
-function setKey(k) {
-  key = k;
-  store.put([['settings', { id: 'key', value: k }]]).catch(saveFailed);
-}
-function listen(on) {
-  clearTimeout(listenTimer);
-  listening = on;
-  if (on) listenTimer = setTimeout(() => listen(false), 20000);
-  drawKey();
-}
-function learn(id, label = MEDIA_LABEL[id]) {
-  setKey({ id, label });
-  listen(false);
-  toast(`「${label}」を割り当てました`);
-}
-$('keyBtn').onclick = () => {
-  if (listening) { setKey(null); listen(false); return toast('キー割り当てを消しました'); }
-  listen(true);
-  toast('使いたいボタンやキーを1回押してください');
-  prime();
-};
-/* 一度も再生していないと、イヤホンの指示がこのページに届かない。1秒だけ無音を流して受け取れるようにする */
-function prime() {
-  if (primed) return;
-  primed = true;
-  const rate = 8000, n = rate * 20, v = new DataView(new ArrayBuffer(44 + n)), quiet = new Audio();
-  const put = (at, t) => [...t].forEach((c, i) => v.setUint8(at + i, c.charCodeAt(0)));
-  put(0, 'RIFF'); v.setUint32(4, 36 + n, true); put(8, 'WAVEfmt '); v.setUint32(16, 16, true);
-  v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate, true);
-  v.setUint16(32, 1, true); v.setUint16(34, 8, true); put(36, 'data'); v.setUint32(40, n, true);
-  new Uint8Array(v.buffer, 44).fill(128);
-  quiet.src = URL.createObjectURL(new Blob([v], { type: 'audio/wav' }));
-  quiet.play().then(() => setTimeout(() => quiet.pause(), 1000), () => { primed = false; });
-}
-/* 割り当てた操作の働き。灰色の英文（再生中、または止まっている位置の英文）にチェックを付け、リストの次の音を鳴らす。
-   すでにチェックがある英文でも、次の音へ進める */
-function checkNow(i = lineAt(nowTime())) {
+/* ================= 一時停止時のチェックと効果音 ================= */
+/* 一時停止した位置の英文にチェックを付け、効果音を別のWeb Audio処理で鳴らす。 */
+function checkNow() {
+  const i = lineAt(nowTime());
   if (i < 0) return;
   if (!page.checks.includes(i)) mark(i, true);
   ring();
@@ -1017,33 +948,6 @@ async function dropSound(x) {
     setSounds([...sounds, x], back);
   });
 }
-
-const keyId = e => 'key:' + (e.code || e.key);
-// テンキーは、NumLockの状態で変わる名前ではなく、キーに書かれた文字で示す
-const PAD = { Add: '+', Subtract: '-', Multiply: '*', Divide: '/', Decimal: '.', Equal: '=' };
-function keyLabel(e) {
-  const pad = (e.code || '').match(/^Numpad(.+)$/);
-  return pad ? PAD[pad[1]] || pad[1] : e.key === ' ' ? 'Space' : e.key && e.key !== 'Unidentified' ? e.key : e.code;
-}
-const skipKey = e => IGNORED.has(e.key) || !e.code && (!e.key || e.key === 'Unidentified') || e.isComposing || e.target.matches && e.target.matches('.edit');
-addEventListener('keydown', e => {
-  const media = MEDIA_KEYS[e.key];
-  if (media) {   // ふだんは何もしない。Chromeがメディア操作として渡し直す
-    if (listening) { e.preventDefault(); learn(media); }
-    return;
-  }
-  if (skipKey(e)) return;
-  if (listening) {
-    e.preventDefault(); e.stopPropagation();
-    if (!e.repeat) learn(keyId(e), keyLabel(e));
-  } else if (key && key.id === keyId(e)) {
-    e.preventDefault(); e.stopPropagation();
-    if (e.repeat) return;
-    note(`キー：${key.label}`);
-    checkNow();
-  }
-}, true);
-addEventListener('keyup', e => { if (key && key.id === keyId(e) && !skipKey(e)) { e.preventDefault(); e.stopPropagation(); } }, true);
 
 /* ================= ポップアップ ================= */
 let popup = null, opener = null, watcher = null;
@@ -1237,7 +1141,7 @@ $('exportBtn').onclick = () => busy($('exportBtn'), async show => {
     savePosition();
     const d = new Date(), two = n => String(n).padStart(2, '0');
     const name = `リスニングプレーヤー_${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}`;
-    const data = { app: DB_NAME, version: 4, exportedAt: d.toISOString(), current: pages.indexOf(page), key, sounds: [], soundAt: nextIndex(), pages: [] }, files = [];
+    const data = { app: DB_NAME, version: 5, exportedAt: d.toISOString(), current: pages.indexOf(page), sounds: [], soundAt: nextIndex(), pages: [] }, files = [];
     let missing = 0;
     for (const [i, p] of pages.entries()) {
       const [a, s] = await Promise.all([store.get('audio', p.id), store.get('scripts', p.id)]);
@@ -1311,7 +1215,6 @@ $('importBtn').onclick = async () => {
         list.push(p);
         items.push(['pages', p]);
       }
-      const nextKey = data.key === undefined ? key : data.key && data.key.id ? { id: String(data.key.id), label: String(data.key.label) } : null;
       // 音のリスト。一つ前の版のZIPでは音は1つだけ、それより前の版では入っていないので今のリストを残す
       let nextSounds = sounds, nextAt = soundAt;
       const inZip = data.sounds ? data.sounds.map(x => [SOUND_DIR, x]) : data.sound !== undefined ? (data.sound ? [['', data.sound]] : []) : null;
@@ -1320,11 +1223,9 @@ $('importBtn').onclick = async () => {
         for (const [dir, x] of inZip) nextSounds.push({ id: 'sound:' + newId(), name: String(x.name), blob: await get(dir, x.file, x.type) });
         nextAt = nextSounds[data.soundAt] ? nextSounds[data.soundAt].id : '';
       }
-      items.push(['settings', { id: 'key', value: nextKey }], ['settings', { id: 'soundAt', value: nextAt }], ...nextSounds.map(x => ['settings', x]));
+      items.push(['settings', { id: 'soundAt', value: nextAt }], ...nextSounds.map(x => ['settings', x]));
       silentPause();
       await store.replace(items);
-      key = nextKey;
-      listen(false);
       setSounds(nextSounds, nextAt);
       keepData();
       page = null;
@@ -1347,9 +1248,7 @@ $('importBtn').onclick = async () => {
   store = await openStore();
   pages = (await store.all('pages')).sort((a, b) => b.createdAt - a.createdAt);
   const settings = await store.all('settings'), find = id => settings.find(x => x.id === id);
-  const cur = find('current'), savedKey = find('key'), one = find('sound'), savedAt = find('soundAt');
-  if (savedKey) key = savedKey.value;
-  drawKey();
+  const cur = find('current'), one = find('sound'), savedAt = find('soundAt');
   const list = settings.filter(x => x.id.startsWith('sound:'));
   if (one) {   // 一つ前の版で選んだ1つの音を、リストに移す
     const rec = one.value && { id: 'sound:' + newId(), name: one.value.name, blob: one.value.blob };

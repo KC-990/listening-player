@@ -745,6 +745,30 @@ function setMode(m) {
 function play() {
   if (audioUrl) audio.play().catch(e => { if (e.name !== 'AbortError') setMode('stopped'); });
 }
+/* 画面が消えている再生中は、5秒ごとに再生位置をChromeへ伝え直す。
+   Android版のChromeは、再生中でも、操作の受け口を守るサービスの保護を失うことがある（別のタブの音声の更新など）。
+   すると約1分後にAndroidがサービスを止め、音声は流れたまま、イヤホンやリモコンの受け口だけが消える。
+   位置を伝え直すと、Chromeは外れた保護をかけ直し、受け口が消えていれば作り直す */
+const RENEW_MS = 5000;
+let renewedAt = -1e9, renewals = 0, darkCommands = 0, hiddenAt = '', thawedAt = -1e9, startedAt = -1e9;
+function renewControls() {
+  if (!document.hidden || audio.paused || performance.now() - renewedAt < RENEW_MS) return;
+  renewedAt = performance.now();
+  renewals++;
+  tellPosition();
+}
+audio.addEventListener('timeupdate', renewControls);
+audio.addEventListener('play', () => { startedAt = performance.now(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    hiddenAt = new Date().toLocaleTimeString('ja-JP', { hour12: false });
+    renewedAt = -1e9; renewals = darkCommands = 0;
+    renewControls();
+  } else if (hiddenAt) diagnose(`消灯中のまとめ（${hiddenAt}から）：受け口の更新${renewals}回、届いた指示${darkCommands}回`);
+});
+document.addEventListener('freeze', () => diagnose('ページ：凍結'));
+document.addEventListener('resume', () => { thawedAt = performance.now(); diagnose('ページ：凍結解除'); });
+
 /* 入力経路を統合する。連続する同一操作は重複させない。 */
 let lastMediaAction = 0, lastMediaKind = '';
 function mediaCommand(kind, origin) {
@@ -752,9 +776,15 @@ function mediaCommand(kind, origin) {
   // 同じボタンのkeydownとMedia Sessionコールバックが続いた場合の二重操作を防ぐ。
   if (t - lastMediaAction < 350 && (origin === 'session' || lastMediaKind === 'session')) return;
   lastMediaAction = t; lastMediaKind = origin;
+  // 止めたまま長く画面を消していた間にたまった古い指示で、画面をつけた瞬間に突然再生されるのを防ぐ
+  if (t - thawedAt < 1000) return diagnose(origin + '：' + kind + '（凍結中の指示なので無視）');
+  if (document.hidden) darkCommands++;
   note(origin + '：' + kind); diagnose(origin + '：' + kind);
   if (!audioUrl) return;
+  if (!audio.paused) tellPosition();   // 指示を受けた直後は、Androidがサービスの再開を許すので、先に受け口を整える
   if (kind === 'toggle') kind = audio.paused ? 'play' : 'pause';
+  // 再生中に「再生」が届くのは、Chromeやイヤホンが状態を取り違えているとき。押した人の意図は一時停止なので、チェックも付ける
+  if (kind === 'play' && !audio.paused && t - startedAt > 1000) kind = 'pause';
   if (kind === 'pause' && !audio.paused) {
     cause = 'イヤホン';
     checkNow();  // 一時停止の指示を受けた瞬間に実行する
@@ -930,7 +960,7 @@ async function ring() {
     const now = ringing = speaker.createBufferSource();
     now.buffer = buffer;
     now.connect(speaker.destination);
-    now.onended = () => { if (ringing === now) ringing = null; };   // 鳴らし終えたら電池を使わない
+    now.onended = () => { if (ringing === now) ringing = null; if (turn === ringNo) speaker.suspend(); };   // 鳴らし終えたら電池を使わない
     now.start();
   } catch (e) { console.warn(e); note('効果音エラー：' + e.name); }
 }
